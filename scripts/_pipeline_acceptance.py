@@ -1419,6 +1419,12 @@ MEASURED_CHECKS: tuple[MeasuredCheck, ...] = (
         requires="third-project",
     ),
     MeasuredCheck(
+        check="a finalist rank rests only on sufficiently resolved criteria",
+        module="test_finalist_readiness_scoring_acceptance",
+        real_project_required=True,
+        requires="third-project",
+    ),
+    MeasuredCheck(
         check="a catalogue claim stands on the maker's own surface",
         module="test_r17_collection_gaps_acceptance",
         real_project_required=True,

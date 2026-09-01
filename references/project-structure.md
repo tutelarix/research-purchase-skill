@@ -163,6 +163,7 @@ Checks measured through the pipeline:
 - `the scope the buyer approved is the scope every route receives` — `test_p0_agent_brief_contract_acceptance` (real project; needs `route-reports`)
 - `an ordered physical tuple never becomes one numeric axis` — `test_dimension_semantics_acceptance` (real project)
 - `a weak factual source cannot earn a resolved score` — `test_source_strength_scoring_acceptance` (real third project)
+- `a finalist rank rests only on sufficiently resolved criteria` — `test_finalist_readiness_scoring_acceptance` (real third project)
 - `a catalogue claim stands on the maker's own surface` — `test_r17_collection_gaps_acceptance` (real project; needs `motorcycle-project`)
 - `an absence names a channel somebody opened` — `test_r17_collection_gaps_acceptance` (real project; needs `motorcycle-project`)
 - `two options can be read side by side` — `test_r17_tools_acceptance` (real project; needs `node`)

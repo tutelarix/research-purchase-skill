@@ -49,6 +49,7 @@ FACT_RESOLVED_EVIDENCE = {"verified-primary", "corroborated"}
 EXPERIENCE_RESOLVED_EVIDENCE = {
     "verified-primary", "corroborated", "anecdotal",
 }
+FINALIST_UNRESOLVED_WEIGHT_LIMIT = 0.20
 CONSTRAINT_KINDS = {"product", "non-functional", "availability", "price"}
 PRICE_CONDITIONS = {"new", "used", "delivered"}
 DECISION_ID_PATTERN = re.compile(r"^D-\d{3,}$")
@@ -284,6 +285,15 @@ def evidence_adjusted_value(
             gap[f"claimed_{key}"] = value[key]
     gap["treatment"] = "unknown"
     return adjusted, gap
+
+
+def unresolved_scoring_value(value: Any) -> bool:
+    """Whether a criterion value is still a claim or gap, not a resolved value."""
+    if value is None:
+        return True
+    if not isinstance(value, dict):
+        return False
+    return str(value.get("status") or "").strip().lower() in UNCERTAIN_STATUSES
 
 
 def utility_interval(
@@ -1589,6 +1599,7 @@ def main() -> int:
             utilities: dict[str, tuple[float, float]] = {}
             out_of_range: list[dict[str, Any]] = []
             unknown_criteria: list[dict[str, Any]] = []
+            unresolved_criteria: list[dict[str, Any]] = []
             evidence_gaps: list[dict[str, Any]] = []
             confirmations: list[dict[str, Any]] = []
             # C2: a hard limit scores zero below its threshold and the model
@@ -1628,6 +1639,21 @@ def main() -> int:
                 )
                 if evidence_gap is not None:
                     evidence_gaps.append(evidence_gap)
+                if unresolved_scoring_value(value):
+                    unresolved_criteria.append(
+                        {
+                            "criterion": criterion_id,
+                            "weight": weights[criterion_id],
+                            "display_weight_percent": weights[criterion_id] * 100.0,
+                            "status": (
+                                str(value.get("status") or "unknown").strip().lower()
+                                if isinstance(value, dict)
+                                else "unknown"
+                            ),
+                            "action": criterion.get("unknown_action")
+                            or f"Verify criterion value: {criterion_id}",
+                        }
+                    )
                 confirmation = analogy_confirmation(
                     value, criterion, criterion_id, uncertainty_handling
                 )
@@ -1674,6 +1700,22 @@ def main() -> int:
             low = max(0.0, score_low_before_penalty - uncertainty_penalty)
             mid = max(0.0, score_mid_before_penalty - uncertainty_penalty)
             high = max(0.0, score_high_before_penalty - uncertainty_penalty)
+            unresolved_weight_total = sum(
+                item["weight"] for item in unresolved_criteria
+            )
+            blocking_unknown_criteria = [
+                item
+                for item in unresolved_criteria
+                if item["weight"] > FINALIST_UNRESOLVED_WEIGHT_LIMIT + 1e-12
+            ]
+            if status == "excluded":
+                finalist_readiness = "excluded"
+            elif status == "uncertain":
+                finalist_readiness = "pending-hard-verification"
+            elif blocking_unknown_criteria:
+                finalist_readiness = "needs-targeted-research"
+            else:
+                finalist_readiness = "ready"
             results.append(
                 {
                     "id": option_id,
@@ -1696,6 +1738,11 @@ def main() -> int:
                     "display_uncertainty_penalty_0_10": uncertainty_penalty / 10.0,
                     "needs_confirmation": confirmations,
                     "evidence_gaps": evidence_gaps,
+                    "unresolved_weight_total": unresolved_weight_total,
+                    "display_unresolved_weight_percent": unresolved_weight_total * 100.0,
+                    "blocking_unknown_criteria": blocking_unknown_criteria,
+                    "finalist_readiness": finalist_readiness,
+                    "finalist_rank": None,
                     "display_score_0_10": {
                         "low": low / 10.0,
                         "mid": mid / 10.0,
@@ -1728,6 +1775,22 @@ def main() -> int:
 
         scenarios = weight_scenarios(weights, args.weight_variation)
         ranked = rank_results(results, scenarios, args.materiality)
+        finalist_ready = [
+            item
+            for item in ranked["ordered"]
+            if item.get("finalist_readiness") == "ready"
+        ]
+        needs_targeted_research = [
+            item
+            for item in ranked["ordered"]
+            if item.get("finalist_readiness") == "needs-targeted-research"
+        ]
+        for finalist_rank, item in enumerate(finalist_ready, start=1):
+            item["finalist_rank"] = finalist_rank
+        ranked["groups"]["finalist_ready"] = [item["id"] for item in finalist_ready]
+        ranked["groups"]["needs_targeted_research"] = [
+            item["id"] for item in needs_targeted_research
+        ]
         ranked["unclassified_unknowns"] = sorted(unclassified_unknowns)
         _shape_gaps = shape_and_threshold_gaps(payload)
         _basis = str(uncertainty_handling.get("classification_basis_id") or "").strip()
@@ -1768,6 +1831,10 @@ def main() -> int:
         "weight_variation": args.weight_variation,
         "materiality_0_100": args.materiality,
         "display_materiality_0_10": args.materiality / 10.0,
+        "finalist_unresolved_weight_limit": FINALIST_UNRESOLVED_WEIGHT_LIMIT,
+        "display_finalist_unresolved_weight_limit_percent": (
+            FINALIST_UNRESOLVED_WEIGHT_LIMIT * 100.0
+        ),
         "uncertainty_handling": uncertainty_handling,
         # A charge levied on classes nobody approved is still a charge. The
         # analogy path refuses that outright; the bare path cannot, because
@@ -1801,6 +1868,11 @@ def main() -> int:
         "options_with_unresolved_evidence": sum(
             1 for item in ranked["ordered"] if item.get("evidence_gaps")
         ),
+        "options_needing_targeted_research": sum(
+            1
+            for item in ranked["ordered"]
+            if item.get("finalist_readiness") == "needs-targeted-research"
+        ),
         # How many options paid for a gap nobody closed. Named at the top level
         # because a per-option field cannot be read as one number, and the whole
         # point of the charge is that it is visible without opening every row.
@@ -1811,9 +1883,11 @@ def main() -> int:
         "sensitivity": ranked["sensitivity"],
         "results": [clean_result(item) for item in ranked["ordered"]],
         "interpretation": (
-            "Rank only eligible options. Treat pending-verification ranks as provisional, resolve "
-            "decision-relevant unknowns before declaring score equivalence, inspect both weight and "
-            "interval rank ranges, and treat practically_equal_groups as profiles rather than winners."
+            "Use finalist_rank only for finalist selection. An eligible option with one unresolved "
+            "criterion above the finalist unresolved-weight limit stays visible with a provisional "
+            "comparison rank but moves to needs_targeted_research until that value is resolved. Treat "
+            "pending-verification ranks as provisional, inspect both weight and interval rank ranges, "
+            "and treat practically_equal_groups as profiles rather than winners."
         ),
     }
     rendered = json.dumps(output, ensure_ascii=False, indent=2)

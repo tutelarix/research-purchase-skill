@@ -25,8 +25,8 @@ Only the user can approve skipping numerical scoring after seeing a profile-base
 
 - Base `weight_matrix_id`:
 
-| Rank | Model/SKU | Product class | Price | Currency | Delivered cost | Price utility 0–10 | Base score before uncertainty penalty | Penalty | Base score low | Base score mid | Base score high | Needs confirmation | Weight-rank range | Interval-rank range | Status |
-|---:|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|
+| Rank | Finalist rank | Model/SKU | Product class | Price | Currency | Delivered cost | Price utility 0–10 | Base score before uncertainty penalty | Penalty | Base score low | Base score mid | Base score high | Unresolved weight | Needs confirmation | Weight-rank range | Interval-rank range | Finalist readiness | Status |
+|---:|---:|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|---|
 
 Sensitivity scenarios use a `scenario_id` and a separate score column or section; never merge different matrix IDs into one base ranking.
 
@@ -38,7 +38,7 @@ Never overwrite a ranking the user has already reviewed. Put the base and every 
 | Run ID | Role: base / revised | Criteria version | Weight matrix ID | Trigger decision ID | Changed criteria/weights | Result location | Rank/conclusion change |
 |---|---|---:|---|---|---|---|---|
 
-## Pending verification
+## Pending verification or targeted research
 
 | Model/SKU | Provisional rank if eligible | Unknown hard requirements | Uncertain criteria | Analogy basis / interval | Penalty or interval-width contribution | Next check |
 |---|---:|---|---|---|---:|---|
@@ -108,6 +108,7 @@ The same applies to the research budget itself: when a vague instruction becomes
 <!-- research-purchase:section=final-list -->
 ## Final list for deep research
 
+- Assemble a score-based list from `finalist_rank`; `needs_targeted_research` stays visible but unranked until its blocking criterion is resolved.
 - Default shortlist size: 8–10.
 - Keep at least one representative of every relevant profile; expand beyond 10 when required.
 - State the Product class for every profile and surface any multi-class leader group.
