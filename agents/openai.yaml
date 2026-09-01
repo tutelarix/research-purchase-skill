@@ -1,0 +1,4 @@
+interface:
+  display_name: "Purchase Research"
+  short_description: "Evidence-first product research and choice"
+  default_prompt: "Use $research-purchase to compare physical products and help me choose what to buy using verified facts."

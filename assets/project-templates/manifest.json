@@ -1,0 +1,426 @@
+{
+  "schema_version": 1,
+  "canonical_language": "English",
+  "profiles": {
+    "quick": "7 core notes",
+    "standard": "14 notes in a multi-pass agent mode",
+    "full": "19 notes in a multi-pass agent mode"
+  },
+  "documents": [
+    {
+      "id": "state",
+      "template": "00 — State and next action.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "profiles": [
+        "quick",
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "decision-contract",
+      "template": "01 — Decision contract.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E0"
+      ],
+      "profiles": [
+        "quick",
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "decision-log",
+      "template": "02 — User decision log.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E0",
+        "E5"
+      ],
+      "profiles": [
+        "quick",
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "agent-brief",
+      "template": "03 — Agent brief.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "profiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "coverage-a",
+      "template": "10 — Coverage register A.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E2"
+      ],
+      "profiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "coverage-b",
+      "template": "11 — Coverage register B.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E2"
+      ],
+      "profiles": [
+        "standard",
+        "full"
+      ],
+      "agent_modes": [
+        "true-independent",
+        "sequential-rederivation"
+      ]
+    },
+    {
+      "id": "inventory",
+      "template": "12 — Canonical inventory.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E1",
+        "E2"
+      ],
+      "profiles": [
+        "quick",
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "issue-ledger",
+      "template": "13 — Issue ledger.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E6"
+      ],
+      "profiles": [
+        "full"
+      ]
+    },
+    {
+      "id": "facts",
+      "template": "20 — Canonical facts and sources.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E3"
+      ],
+      "profiles": [
+        "quick",
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "prices",
+      "template": "21 — Prices and availability.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E3"
+      ],
+      "profiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "features",
+      "template": "22 — Feature ledger.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E3"
+      ],
+      "profiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "preferences",
+      "template": "30 — Preferences and value functions.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E4"
+      ],
+      "profiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "assessments-a",
+      "template": "31 — Route A assessments.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E6"
+      ],
+      "profiles": [
+        "full"
+      ]
+    },
+    {
+      "id": "assessments-b",
+      "template": "32 — Route B assessments.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E6"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "agent_modes": [
+        "true-independent",
+        "sequential-rederivation"
+      ]
+    },
+    {
+      "id": "shortlist",
+      "template": "33 — Robustness and shortlist.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E4",
+        "E5"
+      ],
+      "profiles": [
+        "quick",
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "finalists",
+      "template": "40 — Finalist research.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E6"
+      ],
+      "profiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "joint-conclusion",
+      "template": "41 — Joint conclusion.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E6"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "agent_modes": [
+        "true-independent",
+        "sequential-rederivation"
+      ]
+    },
+    {
+      "id": "purchase-plan",
+      "template": "50 — Decision and purchase plan.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E7"
+      ],
+      "profiles": [
+        "quick",
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "acceptance",
+      "template": "51 — Acceptance and experience.md",
+      "output_path": "90 — Agent workspace",
+      "audience": "agent",
+      "phases": [
+        "E8"
+      ],
+      "profiles": [
+        "full"
+      ]
+    },
+    {
+      "id": "user-state",
+      "template": "user/00 — State and next step.md",
+      "output_path": "",
+      "audience": "user",
+      "view_sources": [
+        "state"
+      ],
+      "phases": [
+        "E0",
+        "E1",
+        "E2",
+        "E3",
+        "E4",
+        "E5",
+        "E6",
+        "E7",
+        "E8"
+      ],
+      "profiles": [
+        "quick",
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "user-intake",
+      "template": "user/10 — Initial needs and criteria.md",
+      "output_path": "",
+      "audience": "user",
+      "view_sources": [
+        "decision-contract"
+      ],
+      "phases": [
+        "E0"
+      ],
+      "profiles": [
+        "quick",
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "user-market-overview",
+      "template": "user/20 — Market overview and broad list.md",
+      "output_path": "",
+      "audience": "user",
+      "view_sources": [
+        "inventory",
+        "facts"
+      ],
+      "phases": [
+        "E1",
+        "E2",
+        "E3"
+      ],
+      "profiles": [
+        "quick",
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "user-narrowing-r01",
+      "template": "user/30 — Narrowing round.md",
+      "output_path": "",
+      "audience": "user",
+      "view_sources": [
+        "inventory",
+        "preferences",
+        "shortlist",
+        "decision-log"
+      ],
+      "phases": [
+        "E5"
+      ],
+      "profiles": [
+        "quick",
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "user-shortlist",
+      "template": "user/39 — Profiles and shortlist.md",
+      "output_path": "",
+      "audience": "user",
+      "view_sources": [
+        "shortlist"
+      ],
+      "phases": [
+        "E4",
+        "E5"
+      ],
+      "profiles": [
+        "quick",
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "user-finalists",
+      "template": "user/40 — Finalist cards.md",
+      "output_path": "",
+      "audience": "user",
+      "view_sources": [
+        "finalists"
+      ],
+      "phases": [
+        "E6"
+      ],
+      "profiles": [
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "user-purchase-plan",
+      "template": "user/50 — Decision and purchase plan.md",
+      "output_path": "",
+      "audience": "user",
+      "view_sources": [
+        "purchase-plan"
+      ],
+      "phases": [
+        "E7"
+      ],
+      "profiles": [
+        "quick",
+        "standard",
+        "full"
+      ]
+    },
+    {
+      "id": "user-learning",
+      "template": "user/60 — Post-purchase experience.md",
+      "output_path": "",
+      "audience": "user",
+      "view_sources": [
+        "acceptance"
+      ],
+      "phases": [
+        "E8"
+      ],
+      "profiles": [
+        "full"
+      ]
+    }
+  ],
+  "dynamic_documents": [
+    {
+      "id_pattern": "user-narrowing-r02..user-narrowing-r09",
+      "template": "user/30 — Narrowing round.md",
+      "output_path": "",
+      "audience": "user",
+      "view_source": "inventory,preferences,shortlist,decision-log"
+    }
+  ]
+}
