@@ -29,7 +29,9 @@ from _route_report import identity
 from normalize_route_report import (
     ABSENCE_STATUS, STATUS_MAP, check_repair_table, normalize_payload,
 )
-from test_package9a_acceptance import json_output, managed_note, run_script
+from test_package9a_acceptance import (
+    bind_legacy_merge_fixture, json_output, managed_note, run_script,
+)
 
 
 TARGET_BAND_HEADER = (
@@ -143,6 +145,7 @@ class CensusCorrectionsAcceptance(unittest.TestCase):
             "--agent-mode", "single-pass", "--schema-version", "4",
         )
         self.assertEqual(created.returncode, 0, created.stderr)
+        bind_legacy_merge_fixture(project)
         log = managed_note(project, "decision-log")
         log.write_text(log.read_text(encoding="utf-8") + decisions, encoding="utf-8")
         report_path = root / "route-a.json"
@@ -400,6 +403,7 @@ class CensusCorrectionsAcceptance(unittest.TestCase):
                 "--agent-mode", "single-pass", "--schema-version", "4",
             )
             self.assertEqual(created.returncode, 0, created.stderr)
+            bind_legacy_merge_fixture(project)
             payload = route_report("A", [("Maker", "Sun Shelter", "")], ["Maker"])
             reason = "listed among tents but is a beach shelter, not a sleeping tent"
             payload["models"][0].update(

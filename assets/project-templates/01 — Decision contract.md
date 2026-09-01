@@ -20,6 +20,10 @@
 - Approval cadence: interactive / milestone
 - Artifact profile: {{ARTIFACT_PROFILE}}
 
+After the scope, mode, depth, and search budget are confirmed, run
+`scripts/sync_agent_brief.py --project <project>`. Dispatch only the generated
+contract with its `Brief ID`; do not hand-copy these fields into route prompts.
+
 <!-- research-purchase:section=research-depth-plan -->
 ## Research depth choice and visible cost
 

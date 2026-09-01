@@ -19,8 +19,9 @@ from _census_corrections import (
     line_name_note, load_corrections, read_correction_gaps,
 )
 from _collection_depth import collection_depth_report
+from _agent_brief_contract import resolve_dispatch_binding
 from _project_files import load_project_markdown
-from _route_report import identity, load_route_report
+from _route_report import identity, load_route_report, validate_route_set_binding
 from _semantic_contract import (
     CAPACITY_RANGE_BAND_RULE, CAPACITY_RANGE_REFUSALS,
     band_for_capacity_range, brand_alias_candidates, brand_identity,
@@ -33,6 +34,37 @@ from _semantic_contract import (
 
 
 DECISION_ID = re.compile(r"D-\d{3,}")
+
+
+def _one_document(files: dict[str, str], document_id: str) -> str:
+    marker = f"research-purchase:id={document_id}"
+    matches = [content for content in files.values() if marker in content]
+    if len(matches) != 1:
+        raise ValueError(
+            f"Project requires exactly one {document_id!r} note; found {len(matches)}"
+        )
+    return matches[0]
+
+
+def _state_value(state: str, pattern: str, label: str) -> str:
+    matches = re.findall(pattern, state, flags=re.MULTILINE)
+    if len(matches) != 1:
+        raise ValueError(f"State must declare exactly one {label}; found {len(matches)}")
+    return matches[0].strip()
+
+
+def project_dispatch_binding(files: dict[str, str]) -> dict[str, object]:
+    """Resolve the only brief identity this project's merge may consume."""
+    state = _one_document(files, "state")
+    decision = _one_document(files, "decision-contract")
+    profile = _state_value(
+        state, r"research-purchase:profile=([a-z]+)", "artifact profile"
+    )
+    agent_mode = _state_value(
+        state, r"research-purchase:agent-mode=([a-z-]+)", "agent mode"
+    )
+    target = state if profile == "quick" else _one_document(files, "agent-brief")
+    return resolve_dispatch_binding(decision, state, target, agent_mode, profile)
 
 
 def mention_model_text(brand: str, model_text: str) -> str:
@@ -309,6 +341,11 @@ def main() -> int:
     parser.add_argument("--project", required=True)
     parser.add_argument("--report", action="append", required=True)
     parser.add_argument(
+        "--check-binding-only",
+        action="store_true",
+        help="validate report Brief IDs and minimum route lanes without writing",
+    )
+    parser.add_argument(
         "--corrections",
         help=(
             "JSON file of buyer-authorised census resolutions; every resolution "
@@ -332,6 +369,15 @@ def main() -> int:
         loaded = [load_route_report(Path(path).resolve()) for path in args.report]
         payloads = [item[0] for item in loaded]
         input_digests = sorted(item[1] for item in loaded)
+        binding = project_dispatch_binding(files)
+        binding_report = validate_route_set_binding(payloads, binding)
+        if args.check_binding_only:
+            print(json.dumps(binding_report, ensure_ascii=False, indent=2))
+            return 0 if binding_report["valid"] else 1
+        if not binding_report["valid"]:
+            raise ValueError(
+                "route-report-binding-invalid:" + ",".join(binding_report["issues"])
+            )
         surfaces: dict[str, dict[str, object]] = {}
         models: dict[str, dict[str, object]] = {}
         model_routes: dict[str, set[str]] = defaultdict(set)
@@ -867,6 +913,7 @@ def main() -> int:
             "valid": True, "unique_models": len(models), "route_only": route_only,
             "conflicts": len(conflicts), "brand_alias_rows": len(alias_rows),
             "producer_run_id": f"RUN-{run_id}",
+            "route_report_binding": binding_report["details"],
             "corrections_applied": corrections_applied,
             "rows_removed": len(removed_identities),
             "correction_gaps": [gap["gap_id"] for gap in correction_gaps],

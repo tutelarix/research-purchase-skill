@@ -16,6 +16,31 @@ Every report contains exactly:
 - `unnamed_volume_declaration`: `none-found` or `recorded`
 - `unnamed_segments`: when recorded, one or more bounded segment rows with market, estimated size, reason, and D/H basis
 
+## Brief binding before merge
+
+Run `sync_agent_brief.py` before dispatch. Every route report carries the exact
+`Brief ID` generated from the approved scope, depth, mode, search budget, and
+minimum route assignments. Before it writes any inventory row,
+`merge_route_reports.py` applies one binding check to the whole report set:
+
+- every report has the project's current `Brief ID`; mixed or stale IDs stop the merge;
+- verified multi-route contracts satisfy route A and route B with distinct route IDs;
+- each primary route covers all of its minimum lanes in one report;
+- supplemental routes C/D and useful additional lanes remain allowed;
+- a verified contract refuses a duplicate route ID, because two files from one route are not two independent routes.
+
+`--check-binding-only` runs this exact preflight without writing the inventory.
+It cannot prove that isolated agents did not see each other's results; do not
+describe Brief ID binding as proof of execution isolation.
+
+A populated legacy brief is migrated narrowly: reports must match the legacy
+ID it actually records, such as `BR-001`, but the merge does not invent route
+lanes or uniqueness guarantees that the old brief never stated. This preserves
+archived multi-stage reports. Once a project has a verified generated contract,
+the strict rules apply. A changed scope produces a new `Brief ID`; keep old
+reports immutable and dispatch new reports under the new ID rather than editing
+old evidence or mixing both IDs in one merge.
+
 Each surface claim is exactly `models: N`, `listings: N`, `products: N`, or `not-published`. Do not add approximators such as `+` to the machine field; explain uncertainty in `access_reason`.
 
 Each model records `brand`, `model`, `generation`, `catalogue_id`, `category_fit`, `category_fit_reason`, `status`, `census_band`, `hard_results`, `boundary_evidence`, `source`, `checked`, and `note`. `category_fit_reason` is required for `outside` and `boundary-unclear`, and is readable prose. `boundary_evidence` is never prose: leave it empty when no hard product boundary applies, or use the canonical `H-###@B-###=<label>` syntax. Free text may contain pipes; the merger escapes Markdown cells.

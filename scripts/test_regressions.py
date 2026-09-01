@@ -4,10 +4,12 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 from unittest import mock
 from pathlib import Path
 
@@ -523,6 +525,79 @@ class PipelineAcceptanceRuleTests(unittest.TestCase):
         import _pipeline_acceptance
 
         return _pipeline_acceptance
+
+    def test_the_real_project_root_resolves_its_agent_workspace_by_document_id(
+        self,
+    ) -> None:
+        pipeline = self._pipeline()
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "localized project"
+            workspace = root / "not-a-hard-coded-workspace-name"
+            workspace.mkdir(parents=True)
+            (workspace / "state.md").write_text(
+                "<!-- research-purchase:id=state -->\n", encoding="utf-8"
+            )
+            (workspace / "inventory.md").write_text(
+                "<!-- research-purchase:id=inventory -->\n", encoding="utf-8"
+            )
+            (root / "buyer.md").write_text(
+                "<!-- research-purchase:id=user-state -->\n", encoding="utf-8"
+            )
+            with mock.patch.dict(
+                os.environ, {pipeline.REAL_PROJECT_ENV: str(root)}, clear=False
+            ):
+                self.assertEqual(pipeline.real_project_path(), root)
+                self.assertEqual(pipeline.real_agent_workspace_path(), workspace)
+
+    def test_an_agent_workspace_is_not_a_real_project_root(self) -> None:
+        pipeline = self._pipeline()
+        with tempfile.TemporaryDirectory() as raw:
+            workspace = Path(raw) / "workspace"
+            workspace.mkdir()
+            (workspace / "state.md").write_text(
+                "<!-- research-purchase:id=state -->\n", encoding="utf-8"
+            )
+            (workspace / "inventory.md").write_text(
+                "<!-- research-purchase:id=inventory -->\n", encoding="utf-8"
+            )
+            with mock.patch.dict(
+                os.environ, {pipeline.REAL_PROJECT_ENV: str(workspace)}, clear=False
+            ):
+                self.assertIsNone(pipeline.real_project_path())
+
+    def test_the_real_acceptance_runner_names_every_missing_input(self) -> None:
+        env = dict(os.environ)
+        for name in (
+            "RESEARCH_PURCHASE_REAL_PROJECT",
+            "RESEARCH_PURCHASE_REAL_SECOND_PROJECT",
+            "RESEARCH_PURCHASE_REAL_SCORING_INPUT",
+            "RESEARCH_PURCHASE_REAL_ROUTE_REPORTS",
+            "RESEARCH_PURCHASE_REAL_REGISTRY",
+        ):
+            env.pop(name, None)
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS / "run_real_acceptance.py"), "--preflight-only"],
+            text=True,
+            capture_output=True,
+            check=False,
+            env=env,
+        )
+        self.assertEqual(result.returncode, 2)
+        for name in (
+            "RESEARCH_PURCHASE_REAL_PROJECT",
+            "RESEARCH_PURCHASE_REAL_SECOND_PROJECT",
+            "RESEARCH_PURCHASE_REAL_SCORING_INPUT",
+            "RESEARCH_PURCHASE_REAL_ROUTE_REPORTS",
+            "RESEARCH_PURCHASE_REAL_REGISTRY",
+        ):
+            self.assertIn(name, result.stderr)
+
+    def test_the_table_builder_compiles_without_escape_warnings(self) -> None:
+        source = (SCRIPTS / "build_category_table.py").read_text(encoding="utf-8")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            warnings.simplefilter("error", SyntaxWarning)
+            compile(source, str(SCRIPTS / "build_category_table.py"), "exec")
 
     def documented_checks(self) -> list[str]:
         """The check names the package's own rules document lists."""

@@ -9,7 +9,9 @@ import unittest
 from pathlib import Path
 
 from _census_contract import validate_schema_four_census_contract
-from test_package9a_acceptance import json_output, managed_note, run_script
+from test_package9a_acceptance import (
+    bind_legacy_merge_fixture, json_output, managed_note, run_script,
+)
 
 
 def report(route: str, model: str, *, source: str = "official", filters: list[str] | None = None) -> dict[str, object]:
@@ -74,6 +76,7 @@ class SecondPilotK033Acceptance(unittest.TestCase):
                 "--agent-mode", "single-pass", "--schema-version", "4",
             )
             self.assertEqual(initialized.returncode, 0, initialized.stderr)
+            bind_legacy_merge_fixture(project)
             a = root / "a.json"
             b = root / "b.json"
             a.write_text(json.dumps(report("A", "Shared", source="official-a")))

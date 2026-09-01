@@ -48,7 +48,9 @@ import test_buyer_table_acceptance as buyer_table_fixture
 import test_census_corrections_acceptance as corrections_fixture
 from test_buyer_table_acceptance import TABLE_NAME, build_table, prepare_project
 from test_census_corrections_acceptance import corrections_file, resolution, route_report
-from test_package9a_acceptance import json_output, managed_note, run_script
+from test_package9a_acceptance import (
+    bind_legacy_merge_fixture, json_output, managed_note, run_script,
+)
 
 
 SKILL = Path(__file__).resolve().parent.parent
@@ -376,6 +378,7 @@ class LineNameDocumentationAcceptance(unittest.TestCase):
                 "--agent-mode", "single-pass", "--schema-version", "4",
             )
             self.assertEqual(created.returncode, 0, created.stderr)
+            bind_legacy_merge_fixture(project)
             payload = route_report(
                 "A", [("Coleman", "Instant Camping Tent (4/6/8/10 Person)", "")], ["Coleman"]
             )
@@ -701,6 +704,7 @@ class CapacityRangeMergeAcceptance(CorrectionProjectMixin):
             "--agent-mode", "single-pass", "--schema-version", "4",
         )
         self.assertEqual(created.returncode, 0, created.stderr)
+        bind_legacy_merge_fixture(project)
         inventory = managed_note(project, "inventory")
         content = inventory.read_text(encoding="utf-8")
         header = "| Band | Values | Walk rule | Terminal | Basis ID |"

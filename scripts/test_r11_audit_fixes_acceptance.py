@@ -36,7 +36,9 @@ from _coverage_rules import (
 from _phase_contract import validate_phase_gate
 from _route_report import validate_route_payload
 from test_census_corrections_acceptance import route_report
-from test_package9a_acceptance import json_output, managed_note, run_script
+from test_package9a_acceptance import (
+    bind_legacy_merge_fixture, json_output, managed_note, run_script,
+)
 from test_r1_enumeration_completeness_acceptance import mention
 
 
@@ -148,6 +150,7 @@ def merge_reports(test: unittest.TestCase, root: Path, payloads: list[dict[str, 
         "--agent-mode", "single-pass", "--schema-version", "4",
     )
     test.assertEqual(created.returncode, 0, created.stderr)
+    bind_legacy_merge_fixture(project)
     arguments: list[str] = []
     for index, payload in enumerate(payloads, 1):
         path = root / f"route-{index}.json"

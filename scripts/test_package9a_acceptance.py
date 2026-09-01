@@ -115,6 +115,32 @@ def managed_note(project: Path, document_id: str) -> Path:
     return matches[0]
 
 
+def bind_legacy_merge_fixture(project: Path, brief_id: str = "BRIEF-1") -> None:
+    """Give a pre-dispatch merge fixture the legacy brief it was written for.
+
+    These old tests isolate census merge behaviour and intentionally do not
+    build a complete E0 contract. Making that omission explicit as a populated
+    legacy brief lets the production merge retain its strict refusal for real
+    unbound projects. This helper is never called by shipped scripts.
+    """
+    if not brief_id or any(character.isspace() for character in brief_id):
+        raise AssertionError(f"Invalid fixture brief ID: {brief_id!r}")
+    state = managed_note(project, "state")
+    content = state.read_text(encoding="utf-8")
+    if "- `brief_id` / version:" in content:
+        raise AssertionError("Fixture already declares a legacy brief")
+    anchor = "<!-- research-purchase:section=next-action -->"
+    if content.count(anchor) != 1:
+        raise AssertionError("Fixture state has no unique next-action anchor")
+    legacy = (
+        f"- `brief_id` / version: {brief_id} / test-fixture\n"
+        "- Agent mode: single-pass\n"
+        "- Product and market scope: isolated merge-contract fixture\n"
+        "- Exact unit of comparison: one canonical product model\n\n"
+    )
+    state.write_text(content.replace(anchor, legacy + anchor, 1), encoding="utf-8")
+
+
 def inventory_gate(
     project: Path, *, allow_legacy: bool = False
 ) -> subprocess.CompletedProcess[str]:

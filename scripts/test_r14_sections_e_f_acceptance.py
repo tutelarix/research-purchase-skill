@@ -25,7 +25,7 @@ from pathlib import Path
 
 from _pipeline_acceptance import (
     REAL_PROJECT_ENV, SCRIPTS, TABLE_OUTPUT, notes_with, pipeline_measurement,
-    project_notes, real_project_path, write_notes,
+    project_notes, real_agent_workspace_path, real_project_path, write_notes,
 )
 
 SKILL = SCRIPTS.parent
@@ -434,7 +434,7 @@ class AFinalistCardCarriesItsEvidence(unittest.TestCase):
     def test_the_index_is_measured_through_the_gate(self) -> None:
         if real_project_path() is None:
             self.skipTest(f"set {REAL_PROJECT_ENV}")
-        notes = project_notes(real_project_path())
+        notes = project_notes(real_agent_workspace_path())
         technical = _note_holding(notes, "research-purchase:id=finalists")
         buyer = {"40 — Finalist cards.md": "<!-- research-purchase:id=user-finalists -->\n# cards\n"}
         table = (

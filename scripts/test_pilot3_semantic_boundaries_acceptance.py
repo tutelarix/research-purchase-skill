@@ -15,7 +15,9 @@ from _coverage_rules import (
 )
 from _census_contract import validate_schema_four_census_contract
 from _route_report import validate_route_payload
-from test_package9a_acceptance import managed_note, run_script
+from test_package9a_acceptance import (
+    bind_legacy_merge_fixture, managed_note, run_script,
+)
 from test_second_pilot_k033_acceptance import report as route_report
 
 
@@ -46,6 +48,7 @@ class Pilot3SemanticBoundariesAcceptance(unittest.TestCase):
                 "--agent-mode", "single-pass", "--schema-version", "4",
             )
             self.assertEqual(initialized.returncode, 0, initialized.stderr)
+            bind_legacy_merge_fixture(project)
             payload = route_report("A", "placeholder")
             payload["surfaces"][0]["claim"] = "listings: 480"
             payload["surfaces"][0]["surface_type"] = "marketplace"
@@ -104,6 +107,7 @@ class Pilot3SemanticBoundariesAcceptance(unittest.TestCase):
                 "--agent-mode", "single-pass", "--schema-version", "4",
             )
             self.assertEqual(initialized.returncode, 0, initialized.stderr)
+            bind_legacy_merge_fixture(project)
             payload = route_report("A", "One")
             payload["models"][0]["note"] = "Capacity 4|6 people"
             route = root / "route.json"
@@ -172,6 +176,7 @@ class Pilot3SemanticBoundariesAcceptance(unittest.TestCase):
                 "--agent-mode", "single-pass", "--schema-version", "4",
             )
             self.assertEqual(initialized.returncode, 0, initialized.stderr)
+            bind_legacy_merge_fixture(project)
 
             reports: list[Path] = []
             for route, brand, model in (
@@ -214,6 +219,7 @@ class Pilot3SemanticBoundariesAcceptance(unittest.TestCase):
                 "--agent-mode", "single-pass", "--schema-version", "4",
             )
             self.assertEqual(initialized.returncode, 0, initialized.stderr)
+            bind_legacy_merge_fixture(project)
             reports: list[Path] = []
             for route, brand, model in (
                 ("A", "Nemo", "Aurora"),

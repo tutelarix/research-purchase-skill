@@ -2162,7 +2162,7 @@ function coverage(){
 // What the list does not contain, met before the list rather than after it.
 // Every finding is in the DOM; the ones past `shown` sit inside a <details> the
 // buyer opens, because a summary he can open is not the census printed twice.
-const fmt=(s,o)=>String(s||'').replace(/\{(\w+)\}/g,(m,k)=>o[k]!==undefined?String(o[k]):m);
+const fmt=(s,o)=>String(s||'').replace(/\\{(\\w+)\\}/g,(m,k)=>o[k]!==undefined?String(o[k]):m);
 function chips(items,shown){
   const one=x=>`<span class="chip${x.here?' here':''}">${esc(x.text)}</span>`;
   const head=items.slice(0,shown).map(one).join('');

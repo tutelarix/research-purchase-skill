@@ -33,7 +33,7 @@ from pathlib import Path
 
 from _pipeline_acceptance import (
     REAL_PROJECT_ENV, SCRIPTS, notes_with, pipeline_measurement, project_notes,
-    real_project_path, write_notes,
+    real_agent_workspace_path, real_project_path, write_notes,
 )
 from _choice_semantics import (
     CHANNEL_READINESS_STATES, CRITERION_MECHANISMS, LIST_ASSEMBLY_RULES,
@@ -950,7 +950,7 @@ class HonestUncertaintyInTheFinalistCard(unittest.TestCase):
         """
         if real_project_path() is None:
             self.skipTest(f"set {REAL_PROJECT_ENV}")
-        notes = project_notes(real_project_path())
+        notes = project_notes(real_agent_workspace_path())
         technical = _note_holding(notes, "research-purchase:id=finalists")
         table = (
             "\n<!-- research-purchase:section=finalist-availability -->\n"

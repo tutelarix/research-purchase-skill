@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 try:
+    from _agent_brief_contract import validate_agent_brief_contract
     from _category_profile import category_table_contents, validate_category_profile
     from _coverage_rules import (
         section_marker_pattern,
@@ -26,6 +27,7 @@ try:
     )
     from _scoring_readiness import validate_scoring_readiness
 except ModuleNotFoundError:
+    from ._agent_brief_contract import validate_agent_brief_contract
     from ._category_profile import category_table_contents, validate_category_profile
     from ._coverage_rules import (
         section_marker_pattern,
@@ -854,20 +856,33 @@ def validate_phase_gate(files: dict[str, str], profile: str, agent_mode: str, ga
             one(files, "decision-contract"), one(files, "decision-log")
         )
         supersession = validate_decision_supersession(one(files, "decision-log"))
+        dispatch_document = (
+            one(files, "state") if profile == "quick" else one(files, "agent-brief")
+        )
+        dispatch = validate_agent_brief_contract(
+            one(files, "decision-contract"), one(files, "state"),
+            dispatch_document, agent_mode, profile,
+        )
         return {
             "valid": all(
-                bool(part["valid"]) for part in (intake, provenance, supersession)
+                bool(part["valid"])
+                for part in (intake, provenance, supersession, dispatch)
             ),
             "issues": sorted(
                 set(intake.get("issues", []))
                 | set(provenance.get("issues", []))
                 | set(supersession.get("issues", []))
+                | set(dispatch.get("issues", []))
             ),
-            "warnings": sorted(set(intake.get("warnings", []))),
+            "warnings": sorted(
+                set(intake.get("warnings", []))
+                | set(dispatch.get("warnings", []))
+            ),
             "details": {
                 **intake.get("details", {}),
                 "hard_constraint_provenance": provenance["details"],
                 "decision_supersession": supersession["details"],
+                "dispatch_contract": dispatch["details"],
             },
         }
     if gate == "brand-enumeration":

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from _agent_brief_contract import render_dispatch_contract
 from test_package9a_acceptance import json_output, managed_note, run_script
 from test_package9a_acceptance import (
     catalogue_rows, create_project, inventory_document, inventory_gate, write_inventory,
@@ -35,6 +36,17 @@ def plain_validate(project: Path, *, language: str = "en") -> dict[str, object]:
 def complete_e0(project: Path) -> None:
     contract = managed_note(project, "decision-contract")
     content = contract.read_text()
+    state_content = managed_note(project, "state").read_text()
+    language_marker = next(
+        line for line in state_content.splitlines()
+        if "research-purchase:user-language=" in line
+    )
+    search_language = language_marker.split("research-purchase:user-language=", 1)[1].split("-->", 1)[0]
+    content = content.replace(
+        "- Product and exact unit of comparison:",
+        "- Product and exact unit of comparison: family tent model and exact purchasable SKU",
+        1,
+    )
     content = content.replace(
         "| quick | no | | | | | |\n| standard | no | | | | | |\n| full | no | | | | | |",
         "| quick | no | 3 | 4 | 15 | triaged-relevant-brands | none |\n"
@@ -96,11 +108,27 @@ def complete_e0(project: Path) -> None:
         # R1-2: the E1 gate reads the machine-readable buying market and refuses
         # to guess one out of the prose line, so E0 has to declare it.
         ("Buyer market code", "UA"),
+        ("Search language", search_language),
+        ("Comparison currency", "EUR"),
     ):
         # Fill the shipped row rather than appending a second one: appending is
         # what left the pilot with every field twice, once empty.
         content = content.replace(f"| {field} | |", f"| {field} | {value} |", 1)
     contract.write_text(content)
+    brief = managed_note(project, "agent-brief")
+    brief_content = brief.read_text()
+    handoff_marker = "<!-- research-purchase:section=route-handoff -->"
+    brief.write_text(
+        brief_content.replace(
+            handoff_marker,
+            render_dispatch_contract(
+                content, state_content, "true-independent", "standard"
+            ).rstrip()
+            + "\n\n"
+            + handoff_marker,
+            1,
+        )
+    )
     log = managed_note(project, "decision-log")
     log.write_text(
         log.read_text()

@@ -112,6 +112,11 @@ REAL_SCORING_INPUT_ENV = "RESEARCH_PURCHASE_REAL_SCORING_INPUT"
 # the other real artefacts are.
 REAL_SECOND_PROJECT_ENV = "RESEARCH_PURCHASE_REAL_SECOND_PROJECT"
 
+# The completed inverter-and-battery project.  It is the first live run whose
+# state declares true-independent under the current code, so mode-sensitive
+# acceptance must not silently run it as single-pass.
+REAL_THIRD_PROJECT_ENV = "RESEARCH_PURCHASE_REAL_THIRD_PROJECT"
+
 # Every measurement any acceptance module records in this process, in order.  A
 # test that wants to assert something about the round's own evidence reads it
 # from here rather than re-deriving it.
@@ -127,12 +132,52 @@ class FixtureReshapedError(AssertionError):
 
 
 def real_project_path() -> Path | None:
-    """The real project this run was given, or `None` when it was given none."""
+    """The complete real project this run was given, or `None`.
+
+    A technical workspace is deliberately not a project root: buyer-facing
+    notes live beside it and checks that read the buyer's words cannot run over
+    half a project.  Root and flat layouts are both accepted; identity comes
+    from document IDs, never a directory name.
+    """
     raw = os.environ.get(REAL_PROJECT_ENV, "").strip()
     if not raw:
         return None
     candidate = Path(raw).expanduser()
-    return candidate if candidate.is_dir() else None
+    if not candidate.is_dir():
+        return None
+    notes = project_notes(candidate)
+    has_agent_state = any(
+        "research-purchase:id=state" in text for text in notes.values()
+    )
+    has_user_state = any(
+        "research-purchase:id=user-state" in text for text in notes.values()
+    )
+    return candidate if has_agent_state and has_user_state else None
+
+
+def real_agent_workspace_path() -> Path | None:
+    """The technical workspace inside the complete real project.
+
+    The name and depth are intentionally irrelevant.  The replay pipeline was
+    written over the technical notes, while buyer-facing gates need the full
+    root, so the two subjects must not share one ambiguous environment value.
+    """
+    root = real_project_path()
+    if root is None:
+        return None
+    state = []
+    inventory = []
+    for item in sorted(root.rglob("*.md")):
+        text = item.read_text(encoding="utf-8")
+        if "research-purchase:id=state" in text:
+            state.append(item)
+        if "research-purchase:id=inventory" in text:
+            inventory.append(item)
+    if len(state) != 1 or len(inventory) != 1:
+        return None
+    if state[0].parent != inventory[0].parent:
+        return None
+    return state[0].parent
 
 
 def real_route_reports_path() -> Path | None:
@@ -156,6 +201,15 @@ def real_registry_path() -> Path | None:
 def real_second_project_path() -> Path | None:
     """A second real project this run was given, or `None`."""
     raw = os.environ.get(REAL_SECOND_PROJECT_ENV, "").strip()
+    if not raw:
+        return None
+    candidate = Path(raw).expanduser()
+    return candidate if candidate.is_dir() else None
+
+
+def real_third_project_path() -> Path | None:
+    """The completed third purchase project, or `None` when not supplied."""
+    raw = os.environ.get(REAL_THIRD_PROJECT_ENV, "").strip()
     if not raw:
         return None
     candidate = Path(raw).expanduser()
@@ -357,9 +411,24 @@ def merge_over(inputs: Any = None) -> dict[str, Any]:
         return real_project_merge(Path(raw), inputs)
 
 
+def merge_binding_over(inputs: Any = None) -> dict[str, Any]:
+    """Run the merge's non-writing Brief ID and route-obligation preflight."""
+    import tempfile
+
+    if isinstance(inputs, MergeInputs):
+        return _merged(
+            inputs.project, inputs.reports, corrections=inputs.corrections,
+            binding_only=True,
+        )
+    with tempfile.TemporaryDirectory() as raw:
+        return real_project_merge(
+            Path(raw), inputs, corrections=False, binding_only=True
+        )
+
+
 def _merged(
     project: Any, reports: Iterable[Any], *, corrections: str = "",
-    accept_dropped_rows: str = "",
+    accept_dropped_rows: str = "", binding_only: bool = False,
 ) -> dict[str, Any]:
     """The shipped merge, run as the agent runs it, with its payload read back."""
     import json
@@ -367,11 +436,20 @@ def _merged(
     arguments = ["--project", str(project)]
     for path in reports:
         arguments += ["--report", str(path)]
+    if binding_only:
+        arguments += ["--check-binding-only"]
     if corrections:
         arguments += ["--corrections", str(corrections)]
     if accept_dropped_rows:
         arguments += ["--accept-dropped-rows", accept_dropped_rows]
     result = _run_script("merge_route_reports.py", *arguments)
+    if binding_only:
+        if result.returncode not in (0, 1):
+            raise PipelineMeasurementError(
+                f"the merge binding preflight crashed on {str(project)!r}: "
+                f"{result.stderr or result.stdout}"
+            )
+        return json.loads(result.stdout)
     if result.returncode != 0:
         raise PipelineMeasurementError(
             f"the merge refused {str(project)!r}: {result.stderr or result.stdout}"
@@ -455,9 +533,34 @@ def _gate_over(project: Path, gate: str) -> dict[str, Any]:
     """
     import json
 
+    notes = project_notes(Path(project))
+    states = [
+        content for content in notes.values()
+        if "research-purchase:id=state" in content
+    ]
+    if len(states) != 1:
+        raise PipelineMeasurementError(
+            f"{str(project)!r} must carry exactly one research-purchase:id=state "
+            f"note; found {len(states)}"
+        )
+    profile_match = re.findall(r"research-purchase:profile=([a-z]+)", states[0])
+    mode_match = re.findall(r"research-purchase:agent-mode=([a-z-]+)", states[0])
+    if len(profile_match) != 1 or profile_match[0] not in {"quick", "standard", "full"}:
+        raise PipelineMeasurementError(
+            f"{str(project)!r} has no single valid embedded artifact profile"
+        )
+    if len(mode_match) != 1 or mode_match[0] not in {
+        "true-independent", "sequential-rederivation", "single-pass",
+    }:
+        raise PipelineMeasurementError(
+            f"{str(project)!r} has no single valid embedded agent mode"
+        )
+    profile = profile_match[0]
+    agent_mode = mode_match[0]
+
     result = _run_script(
         "validate_project.py", str(project),
-        "--profile", "standard", "--agent-mode", "single-pass", "--gate", gate,
+        "--profile", profile, "--agent-mode", agent_mode, "--gate", gate,
     )
     if result.returncode not in (0, 1):
         raise PipelineMeasurementError(
@@ -679,6 +782,7 @@ def backtest_over(registry: Any = None) -> dict[str, Any]:
 #: The entry-point spelling whose runner takes the page probe as well as the
 #: input.  `build_category_table.py` builds the page; this runs its JavaScript.
 PAGE_ENTRY_POINT = "build_category_table.py --page"
+MERGE_BINDING_ENTRY_POINT = "merge_route_reports.py --check-binding-only"
 
 #: `entry point -> (runner, what `given` and `mutated` are for it)`.
 def score_over(payload: Any = None) -> dict[str, Any]:
@@ -730,6 +834,10 @@ MEASUREMENT_RUNNERS: "dict[str, tuple[Callable[..., Any], str]]" = {
     "merge_route_reports.py": (
         merge_over,
         "None or a mutation callable for the real project, or a MergeInputs",
+    ),
+    MERGE_BINDING_ENTRY_POINT: (
+        merge_binding_over,
+        "None or a mutation callable for the real project's repaired route reports",
     ),
     "validate_project.py --gate inventory-freeze": (
         freeze_gate_over, "a project directory"
@@ -977,7 +1085,8 @@ def pipeline_measurement(
         supplied_artefacts = {
             path.resolve()
             for path in (real_route_reports_path(), real_registry_path(),
-                         real_scoring_input_path(), real_second_project_path())
+                         real_scoring_input_path(), real_second_project_path(),
+                         real_third_project_path())
             if path is not None
         }
         names_the_project = declared.is_dir() and declared.resolve() == supplied.resolve()
@@ -1253,6 +1362,12 @@ MEASUREMENT_TOOLS = {
         "project root -- not at its `90 - Agent workspace`, where the buyer "
         "notes two of them read are not -- and all six run over it"
     ),
+    "third-project": (
+        "the completed inverter-and-battery run is the first live project under "
+        "the current code whose state declares true-independent. Point "
+        "RESEARCH_PURCHASE_REAL_THIRD_PROJECT at its project root so mode-sensitive "
+        "checks run in the mode the project actually used"
+    ),
     "scoring-input": (
         "these three checks read the criterion table a live agent wrote, and "
         "that table is the scorer's input rather than a managed note, so it is "
@@ -1280,6 +1395,18 @@ MEASUREMENT_TOOLS = {
 
 
 MEASURED_CHECKS: tuple[MeasuredCheck, ...] = (
+    MeasuredCheck(
+        check="a real gate runs in the project's declared agent mode",
+        module="test_p0_agent_brief_contract_acceptance",
+        real_project_required=True,
+        requires="third-project",
+    ),
+    MeasuredCheck(
+        check="the scope the buyer approved is the scope every route receives",
+        module="test_p0_agent_brief_contract_acceptance",
+        real_project_required=True,
+        requires="route-reports",
+    ),
     MeasuredCheck(
         check="an ordered physical tuple never becomes one numeric axis",
         module="test_dimension_semantics_acceptance",
@@ -1324,7 +1451,7 @@ MEASURED_CHECKS: tuple[MeasuredCheck, ...] = (
     ),
     MeasuredCheck(
         check="a sentence the buyer reads names a search somebody ran",
-        rule="_semantic_contract:unavailability_prose_claim", corpus_hits=54,
+        rule="_semantic_contract:unavailability_prose_claim", corpus_hits=55,
         module="test_r17_provenance_prose_acceptance",
         real_project_required=True,
         requires="motorcycle-project",
@@ -1349,13 +1476,13 @@ MEASURED_CHECKS: tuple[MeasuredCheck, ...] = (
     ),
     MeasuredCheck(
         check="material pass reaches a text-shaped material column",
-        rule="_semantic_contract:material_read_from_value", corpus_hits=404,
+        rule="_semantic_contract:material_read_from_value", corpus_hits=415,
         module="test_r21_audit_fixes_acceptance",
         real_project_required=True,
     ),
     MeasuredCheck(
         check="coverage counts recorded-but-unreadable values separately",
-        rule="_semantic_contract:material_read_from_value", corpus_hits=404,
+        rule="_semantic_contract:material_read_from_value", corpus_hits=415,
         module="test_r21_audit_fixes_acceptance",
         real_project_required=True,
     ),
@@ -1410,19 +1537,19 @@ MEASURED_CHECKS: tuple[MeasuredCheck, ...] = (
     # -- R3 --------------------------------------------------------------
     MeasuredCheck(
         check="a value naming two materials is a conflict, not a reading",
-        rule="_semantic_contract:material_value_conflict", corpus_hits=50,
+        rule="_semantic_contract:material_value_conflict", corpus_hits=51,
         module="test_r3_audit_fixes_acceptance",
         real_project_required=True,
     ),
     MeasuredCheck(
         check="a material column is decided by what the dictionary can read",
-        rule="_semantic_contract:material_read_from_value", corpus_hits=404,
+        rule="_semantic_contract:material_read_from_value", corpus_hits=415,
         module="test_r3_audit_fixes_acceptance",
         real_project_required=True,
     ),
     MeasuredCheck(
         check="a negated or compared value is dropped before the column is scored",
-        rule="_semantic_contract:material_value_marker", corpus_hits=122,
+        rule="_semantic_contract:material_value_marker", corpus_hits=123,
         module="test_r3_audit_fixes_acceptance",
         real_project_required=True,
     ),
@@ -1533,7 +1660,7 @@ MEASURED_CHECKS: tuple[MeasuredCheck, ...] = (
     ),
     MeasuredCheck(
         check="a value ranked by one end of a span says so",
-        rule="_semantic_contract:source_span", corpus_hits=361,
+        rule="_semantic_contract:source_span", corpus_hits=365,
         module="test_r8_section_a_acceptance",
         real_project_required=True,
         requires="node",
@@ -1885,6 +2012,8 @@ def measurement_tool_available(tool: str) -> bool:
         return real_scoring_input_path() is not None
     if tool == "motorcycle-project":
         return real_second_project_path() is not None
+    if tool == "third-project":
+        return real_third_project_path() is not None
     if tool == "narrowing-round":
         source = real_project_path()
         if source is None:
@@ -1935,7 +2064,7 @@ def _correction_rows(inventory: str) -> list[list[str]]:
 
 def real_project_merge(
     root: Path, mutate: "Callable[[Path, list[str]], None] | None" = None,
-    *, corrections: bool = True,
+    *, corrections: bool = True, binding_only: bool = False,
 ) -> dict[str, Any]:
     """Repair the real project's route reports and merge them over a copy of it.
 
@@ -1950,11 +2079,12 @@ def real_project_merge(
     """
     import json
 
-    source = real_project_path()
+    source = real_agent_workspace_path()
     reports = real_route_reports_path()
     if source is None or reports is None:
         raise PipelineMeasurementError(
-            f"a real merge needs {REAL_PROJECT_ENV} and {REAL_ROUTE_REPORTS_ENV}"
+            f"a real merge needs a complete {REAL_PROJECT_ENV} with one agent "
+            f"workspace and {REAL_ROUTE_REPORTS_ENV}"
         )
     root = Path(root)
     project = copy_project(source, root)
@@ -1980,6 +2110,10 @@ def real_project_merge(
         # and before the merge, on the scratch copy only, so the mutated input
         # goes through exactly the same shipped route as the input as given.
         mutate(project, repaired)
+    if binding_only:
+        payload = _merged(project, repaired, binding_only=True)
+        payload["_project"] = str(project)
+        return payload
     inventory = ""
     for note in sorted(project.glob("*.md")):
         text = note.read_text(encoding="utf-8")

@@ -4,6 +4,7 @@
 <!-- research-purchase:profile={{ARTIFACT_PROFILE}} -->
 <!-- research-purchase:agent-mode={{AGENT_MODE}} -->
 <!-- research-purchase:user-language={{USER_LANGUAGE}} -->
+<!-- research-purchase:dispatch-contract-required=1 -->
 # {{PROJECT_NAME}} — state and next action
 
 - Product category: {{PRODUCT_CATEGORY}}
@@ -13,6 +14,12 @@
 - Current conclusion:
 - What the user needs to decide now:
 - Coverage gate: open / closed / automatically reopened by new eligible candidate
+
+In `quick`, `sync_agent_brief.py` inserts the compact verified dispatch contract
+at the anchor below. In `standard` and `full`, the contract lives only in the
+agent brief.
+
+<!-- research-purchase:dispatch-contract-anchor -->
 
 <!-- research-purchase:section=next-action -->
 ## Next action
