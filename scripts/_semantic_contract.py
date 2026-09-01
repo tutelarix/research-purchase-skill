@@ -38,6 +38,26 @@ BRAND_STATUSES = {
 # per-catalogue count skips it without a second flag to keep in sync.
 MENTION_PROVENANCE_RE = re.compile(r"MEN-[A-Z0-9-]+")
 
+# A sequence of physical measurements is not one sortable axis. Sources vary
+# between ``x`` and the multiplication sign and often leave the axis order
+# implicit, so the tuple stays intact until the profile names its parts.
+_PHYSICAL_TUPLE = re.compile(
+    r"-?\d+(?:[.,]\d+)?\s*(?:[x\u00d7\u2715]\s*-?\d+(?:[.,]\d+)?\s*){1,2}",
+    re.IGNORECASE,
+)
+_LENGTH_UNIT = re.compile(
+    r"(?<![A-Za-z\u0400-\u04ff])(?:mm|cm|met(?:er|re)s?|in(?:ch(?:es)?)?|ft|feet|"
+    r"\u043c\u043c|\u0441\u043c|\u043c)(?![A-Za-z\u0400-\u04ff])",
+    re.IGNORECASE,
+)
+
+
+def physical_measurement_tuple(value: object, unit: object = "") -> bool:
+    """Whether a value holds two or three physical measurements in unknown order."""
+    text = " ".join(str(value).split())
+    units = " ".join((str(unit), text))
+    return bool(_PHYSICAL_TUPLE.search(text) and _LENGTH_UNIT.search(units))
+
 
 def mention_provenance(route_id: object) -> str:
     """Return the canonical provenance value for a mention promoted by a route."""

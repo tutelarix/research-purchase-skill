@@ -423,8 +423,10 @@ class ThePageSaysWhatTheRankingDid(unittest.TestCase):
         self.documents = _documents(self.notes)
         self.seen = page_over(self.notes, FINDINGS_PROBE)
 
-    def test_five_real_values_are_ranked_by_one_end_of_a_span(self) -> None:
-        self.assertEqual(self.seen["spans"], 5)
+    def test_four_real_values_are_ranked_by_one_end_of_a_span(self) -> None:
+        # One former fifth row is a physical dimension tuple. It is no longer
+        # ranked by its first axis, so only genuine scalar spans reach this rule.
+        self.assertEqual(self.seen["spans"], 4)
         self.assertTrue(self.seen["printed_span"])
         endpoints = {
             item.split("|")[0]: item.split("|")[2] for item in self.seen["span_rows"]

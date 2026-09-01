@@ -147,7 +147,7 @@ An enabled single-valued field rejects a bare list. Source disagreement is `{"st
 
 Before a material narrowing cut, agree 10–15 category-specific fields that make target candidates understandable. Define them during the catalogue/fact pass already required for target candidates; do not expand deep evidence collection to every enumerated brand. Every target receives a value or an explicit `unknown`/`conflicting` fact row.
 
-These rows drive the buyer's working table. `User label` and `Unit` become the column heading; when a field declares no parts below, its behaviour — numeric range filter, category dropdown, or text search — is derived from the recorded values.
+These rows drive the buyer's working table. `User label` and `Unit` become the column heading; when a field declares no parts below, its behaviour — numeric range filter, category dropdown, or text search — is derived from the recorded values. A physical tuple such as `442 × 420 × 161 mm` stays text: its first number is never treated as one axis.
 
 | Field ID | User label | Unit | Relevance | Approval basis |
 |---|---|---|---|---|
@@ -156,6 +156,8 @@ These rows drive the buyer's working table. `User label` and `Unit` become the c
 ### Field parts
 
 A field that measures more than one thing declares its parts here, and the canonical facts then record each part separately. `flysheet 3000 / groundsheet 9000 / taped seams` is three facts inside one sentence: written as three parts it becomes three sortable, filterable columns instead of one string nobody can compare.
+
+Use separate `number` parts for each decision-relevant physical axis, with an explicit label such as width, height, or depth. If the source does not label the axes, keep the raw tuple in the plain field or record the affected parts as `unknown`; never assign axis meaning from number order.
 
 A field with no row here keeps a single plain value and behaves exactly as before, so a project adopts parts one field at a time. A field that appears here records parts *instead of* a plain value, never both.
 

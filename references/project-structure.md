@@ -157,6 +157,7 @@ Registration is not optional. Every check the package claims to measure is liste
 
 Checks measured through the pipeline:
 
+- `an ordered physical tuple never becomes one numeric axis` — `test_dimension_semantics_acceptance` (real project)
 - `a catalogue claim stands on the maker's own surface` — `test_r17_collection_gaps_acceptance` (real project; needs `motorcycle-project`)
 - `an absence names a channel somebody opened` — `test_r17_collection_gaps_acceptance` (real project; needs `motorcycle-project`)
 - `two options can be read side by side` — `test_r17_tools_acceptance` (real project; needs `node`)

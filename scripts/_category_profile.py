@@ -18,13 +18,13 @@ try:
     from _coverage_rules import parse_markdown_table_after_marker, parse_markdown_table_with_header_after_marker
     from _semantic_contract import (
         MATERIAL_OTHER, MATERIAL_VALUES, absolute_unavailability_verdict,
-        normalize_material, normalized_tokens,
+        normalize_material, normalized_tokens, physical_measurement_tuple,
     )
 except ModuleNotFoundError:  # Support package imports.
     from ._coverage_rules import parse_markdown_table_after_marker, parse_markdown_table_with_header_after_marker
     from ._semantic_contract import (
         MATERIAL_OTHER, MATERIAL_VALUES, absolute_unavailability_verdict,
-        normalize_material, normalized_tokens,
+        normalize_material, normalized_tokens, physical_measurement_tuple,
     )
 
 
@@ -292,6 +292,7 @@ def validate_category_profile(
     # and checked date, so the divergence check keeps its grip at part level.
     part_values: dict[tuple[str, str, str], str] = {}
     invalid_part_value_rows: list[list[str]] = []
+    composite_dimension_number_parts: list[dict[str, str]] = []
     for row in parse_markdown_table_after_marker(facts_content, "category-fact-part-values"):
         if len(row) != 8:
             invalid_part_value_rows.append(row)
@@ -300,6 +301,20 @@ def validate_category_profile(
             cell.strip() for cell in row
         )
         key = (model_key, field_id, part_id)
+        composite_number = (
+            part_types.get((field_id, part_id)) == "number"
+            and physical_measurement_tuple(value, unit)
+        )
+        if composite_number:
+            composite_dimension_number_parts.append(
+                {
+                    "model_key": model_key,
+                    "field_id": field_id,
+                    "part_id": part_id,
+                    "value": value,
+                    "unit": unit,
+                }
+            )
         if (
             not model_key
             or not value
@@ -308,6 +323,7 @@ def validate_category_profile(
             or not checked
             or part_id not in parts.get(field_id, [])
             or key in part_values
+            or composite_number
             # An amount needs its currency. An explicit unknown is not an amount:
             # a model with no price recorded must be able to say so, and naming
             # a currency for a price that does not exist would invent evidence.
@@ -334,6 +350,8 @@ def validate_category_profile(
         }
     if invalid_part_value_rows:
         issues.append("category-profile-fact-part-row-invalid")
+    if composite_dimension_number_parts:
+        issues.append("category-profile-composite-dimension-in-number-part")
 
     # The part row holds what the source said. A converted figure is arithmetic
     # performed on that fact, so it is recorded here beside the rate that
@@ -639,6 +657,7 @@ def validate_category_profile(
             "invalid_part_rows": invalid_part_rows,
             "invalid_vocabulary_rows": invalid_vocabulary_rows,
             "invalid_part_value_rows": invalid_part_value_rows,
+            "composite_dimension_number_parts": composite_dimension_number_parts,
             "invalid_conversion_rows": invalid_conversion_rows,
             "plain_rows_for_parted_fields": plain_rows_for_parted,
             "unlabelled_vocabulary_values": unlabelled_values,

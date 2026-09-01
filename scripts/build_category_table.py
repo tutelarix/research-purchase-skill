@@ -43,7 +43,7 @@ try:
         MATERIAL_MARKER_SENTENCE, MATERIAL_SOURCE_NAME, MATERIAL_VALUES,
         absolute_unavailability_verdict, brand_identity, compact_identity,
         material_column_evidence, material_derived_note, normalize_material,
-        source_span, value_filter_report,
+        physical_measurement_tuple, source_span, value_filter_report,
     )
 except ModuleNotFoundError:  # Support `python -m scripts.build_category_table`.
     from ._category_profile import (
@@ -67,7 +67,7 @@ except ModuleNotFoundError:  # Support `python -m scripts.build_category_table`.
         MATERIAL_MARKER_SENTENCE, MATERIAL_SOURCE_NAME, MATERIAL_VALUES,
         absolute_unavailability_verdict, brand_identity, compact_identity,
         material_column_evidence, material_derived_note, normalize_material,
-        source_span, value_filter_report,
+        physical_measurement_tuple, source_span, value_filter_report,
     )
 
 
@@ -627,14 +627,19 @@ def parse_amount(raw: str) -> tuple[float | None, str]:
     return value, code.group(1) if code else ""
 
 
-def column_parse_stats(values: list[str]) -> tuple[int, int]:
+def column_parse_stats(values: list[str], unit: str = "") -> tuple[int, int]:
     """Return how many of a column's recorded values read as a number."""
     resolved = [value for value in values if value]
-    parsed = sum(1 for value in resolved if parse_leading_number(value)[0] is not None)
+    parsed = sum(
+        1
+        for value in resolved
+        if not physical_measurement_tuple(value, unit)
+        and parse_leading_number(value)[0] is not None
+    )
     return parsed, len(resolved) - parsed
 
 
-def infer_type(values: list[str]) -> str:
+def infer_type(values: list[str], unit: str = "") -> str:
     """Classify one column from the shape of its resolved values.
 
     A column is numeric when most of its values open with an amount. The
@@ -653,7 +658,7 @@ def infer_type(values: list[str]) -> str:
     resolved = [value for value in values if value]
     if not resolved:
         return "text"
-    parsed, _unparsed = column_parse_stats(resolved)
+    parsed, _unparsed = column_parse_stats(resolved, unit)
     if parsed >= 2 and parsed >= NUMERIC_SHARE * len(resolved):
         return "num"
     distinct = {value for value in resolved}
@@ -1343,12 +1348,37 @@ def build_payload(
         ]
         values = [fact["value"] for fact in cells]
         if not column["type"]:
-            column["type"] = infer_type(values)
-        parsed, unparsed = column_parse_stats(values)
+            column["type"] = infer_type(values, column["unit"])
+        parsed, unparsed = column_parse_stats(values, column["unit"])
         column["parsed"] = parsed
         column["unparsed"] = unparsed
         column["currencies"] = []
         column["bands"] = []
+        composite_rows = [
+            {
+                "model_key": row["model_key"],
+                "value": fact["value"],
+                "unit": fact["unit"] or column["unit"],
+            }
+            for row in rows
+            for fact in row["facts"]
+            if fact["field_id"] == column["field_id"]
+            and fact.get("part_id", "") == column["part_id"]
+            and fact["status"] not in UNRESOLVED_STATUSES
+            and physical_measurement_tuple(
+                fact["value"], fact["unit"] or column["unit"]
+            )
+        ]
+        if composite_rows:
+            notices.append(
+                {
+                    "kind": "composite-dimension-needs-parts",
+                    "column": column["key"],
+                    "label": column["label"],
+                    "rows": composite_rows,
+                    "unparsed": len(composite_rows),
+                }
+            )
         if column["declared"] == "money":
             # An amount and its currency are two facts. Only an amount already
             # in the buyer's currency can be ranked; a foreign one is shown as
@@ -1430,6 +1460,10 @@ def build_payload(
                     fact["field_id"] != column["field_id"]
                     or fact.get("part_id", "") != column["part_id"]
                     or fact["status"] in UNRESOLVED_STATUSES
+                ):
+                    continue
+                if physical_measurement_tuple(
+                    fact["value"], fact["unit"] or column["unit"]
                 ):
                     continue
                 amount, written = parse_amount(fact["value"])
@@ -2919,6 +2953,14 @@ def main() -> int:
                         if notice["kind"] == "absolute-unavailability-verdict"
                         for item in notice["rows"]
                     ],
+                    "composite_dimension_columns": {
+                        notice["column"]: {
+                            "label": notice["label"],
+                            "rows": notice["rows"],
+                        }
+                        for notice in payload["notices"]
+                        if notice["kind"] == "composite-dimension-needs-parts"
+                    },
                     "rows_with_brand_state": sum(
                         1 for row in payload["rows"] if row.get("brand_state")
                     ),

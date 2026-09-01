@@ -1281,6 +1281,11 @@ MEASUREMENT_TOOLS = {
 
 MEASURED_CHECKS: tuple[MeasuredCheck, ...] = (
     MeasuredCheck(
+        check="an ordered physical tuple never becomes one numeric axis",
+        module="test_dimension_semantics_acceptance",
+        real_project_required=True,
+    ),
+    MeasuredCheck(
         check="a catalogue claim stands on the maker's own surface",
         module="test_r17_collection_gaps_acceptance",
         real_project_required=True,

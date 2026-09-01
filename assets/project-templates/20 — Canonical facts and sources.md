@@ -35,6 +35,8 @@ The same rule applies to each enabled `non-functional-constraint`: missing or co
 <!-- research-purchase:section=category-fact-part-values -->
 ## Category facts recorded as parts
 
+A `number` part holds one scalar measurement. A tuple such as `442 × 420 × 161 mm` belongs in the plain raw field unless the source labels the axes; without labels, record width/height/depth parts as `unknown` instead of guessing their order.
+
 One row per model, field and declared part. Each part carries its own evidence status, source and checked date: a part collected from a different page, or still missing while its neighbours are known, has to be able to say so, and a shared row would hide it.
 
 A part nobody could establish is recorded, not omitted: the unresolved value, status `unknown`, the bounded search under Source, and a checked date. That counts as covered. A `money` part recorded this way leaves `Unit` empty — there is no currency for a price that does not exist — but it may not carry a figure, because an amount and its currency are recorded together or not at all.
