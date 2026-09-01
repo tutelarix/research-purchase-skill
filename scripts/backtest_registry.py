@@ -49,6 +49,22 @@ def norm(value: str) -> str:
     return "".join(tokens(value))
 
 
+def range_placeholders(inventory: str) -> set[str]:
+    """Names explicitly resolved as ranges rather than exact models."""
+    header, rows = parse_markdown_table_with_header_after_marker(
+        inventory, "census-corrections"
+    )
+    required = ("kind", "brand", "model")
+    if any(name not in header for name in required):
+        return set()
+    index = {name: header.index(name) for name in required}
+    return {
+        norm(f"{row[index['brand']]} {row[index['model']]}")
+        for row in rows
+        if len(row) == len(header) and row[index["kind"]].strip().lower() == "range"
+    }
+
+
 def matched(reference: str, census: list[str]) -> bool:
     reference_norm = norm(reference)
     reference_list = tokens(reference)
@@ -109,6 +125,9 @@ def main() -> int:
             name = f"{row[index.get('brand', 0)]} {row[index.get('model', 1)]}".strip()
             lead = catalogue_index is not None and is_mention_provenance(row[catalogue_index])
             (leads if lead else enumerated).append(name)
+        ranges = range_placeholders(inventory)
+        matchable_enumerated = [name for name in enumerated if norm(name) not in ranges]
+        matchable_leads = [name for name in leads if norm(name) not in ranges]
         expected_models = registry_models(Path(args.registry))
         if not expected_models:
             raise ValueError("registry contains no model rows")
@@ -116,9 +135,9 @@ def main() -> int:
         recovered_as_lead: list[str] = []
         missing: list[str] = []
         for item in expected_models:
-            if matched(item, enumerated):
+            if matched(item, matchable_enumerated):
                 recovered_enumerated.append(item)
-            elif matched(item, leads):
+            elif matched(item, matchable_leads):
                 recovered_as_lead.append(item)
             else:
                 missing.append(item)

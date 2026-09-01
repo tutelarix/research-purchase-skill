@@ -704,21 +704,19 @@ def freeze_gate_over(project: Path) -> dict[str, Any]:
     return json.loads(result.stdout)
 
 
-#: The merged census this process has already built, by real project, so the
-#: two runs of a back-test measurement do not merge the same reports twice.
+#: The census views this process has already loaded, by real project and view,
+#: so repeated back-test measurements do not rebuild the same replay.
 _BACKTEST_CENSUS: dict[str, str] = {}
 
 
 def backtest_over(registry: Any = None) -> dict[str, Any]:
-    """Run `backtest_registry.py` over the real project's merged census.
+    """Run `backtest_registry.py` over the real project's corrected census.
 
     `registry` is the list of model names to look for.  The census they are
-    looked for in is the one the shipped pipeline produces from the archived
-    route reports -- the repair tool over each report, then the merge over a
-    copy of the project, no corrections.  That is the replay this project
-    measures itself by, and it is why the pair is 44/48 rather than the
-    corrected census's 43/47: the buyer's corrections remove one family row and
-    both numbers move together.
+    looked for in is the saved canonical inventory delivered to the buyer,
+    including all accepted corrections.  The archived route reports are also
+    repaired and merged without corrections under `raw_replay`; that diagnostic
+    describes the pipeline input but is not the measure of the final census.
 
     R6-3: this script produces the figure the project calls the measure of its
     own goal, and until this round nothing in the suite ran it.
@@ -738,39 +736,70 @@ def backtest_over(registry: Any = None) -> dict[str, Any]:
             f"a real back-test needs {REAL_PROJECT_ENV} and {REAL_ROUTE_REPORTS_ENV}"
         )
     key = f"{source.resolve()}::{reports.resolve()}"
-    if key not in _BACKTEST_CENSUS:
-        with tempfile.TemporaryDirectory() as raw:
-            payload = real_project_merge(Path(raw), corrections=False)
-            project = Path(str(payload["_project"]))
+
+    def final_census() -> str:
+        cache_key = f"{key}::final"
+        if cache_key not in _BACKTEST_CENSUS:
+            workspace = real_agent_workspace_path()
             census = ""
-            for note in sorted(project.glob("*.md")):
+            for note in sorted(workspace.glob("*.md")) if workspace else ():
                 text = note.read_text(encoding="utf-8")
                 if "research-purchase:section=model-coverage" in text:
                     census = text
                     break
             if not census:
                 raise PipelineMeasurementError(
-                    "the merged project carries no model-coverage census to "
-                    "back-test"
+                    "the final project carries no model-coverage census to back-test"
                 )
-            _BACKTEST_CENSUS[key] = census
-    with tempfile.TemporaryDirectory() as raw:
-        root = Path(raw)
-        inventory = root / "12 - Canonical inventory.md"
-        inventory.write_text(_BACKTEST_CENSUS[key], encoding="utf-8")
-        wanted = root / "registry.json"
-        wanted.write_text(
-            json.dumps(list(registry), ensure_ascii=False), encoding="utf-8"
-        )
-        result = _run_script(
-            "backtest_registry.py",
-            "--inventory", str(inventory), "--registry", str(wanted),
-        )
-        if result.returncode != 0:
-            raise PipelineMeasurementError(
-                f"the back-test refused this registry: {result.stderr or result.stdout}"
+            _BACKTEST_CENSUS[cache_key] = census
+        return _BACKTEST_CENSUS[cache_key]
+
+    def raw_replay_census() -> str:
+        cache_key = f"{key}::raw-replay"
+        if cache_key not in _BACKTEST_CENSUS:
+            with tempfile.TemporaryDirectory() as raw:
+                payload = real_project_merge(Path(raw), corrections=False)
+                project = Path(str(payload["_project"]))
+                census = ""
+                for note in sorted(project.glob("*.md")):
+                    text = note.read_text(encoding="utf-8")
+                    if "research-purchase:section=model-coverage" in text:
+                        census = text
+                        break
+                if not census:
+                    raise PipelineMeasurementError(
+                        "the raw replay carries no model-coverage census to back-test"
+                    )
+                _BACKTEST_CENSUS[cache_key] = census
+        return _BACKTEST_CENSUS[cache_key]
+
+    def run(census: str) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            inventory = root / "12 - Canonical inventory.md"
+            inventory.write_text(census, encoding="utf-8")
+            wanted = root / "registry.json"
+            wanted.write_text(
+                json.dumps(list(registry), ensure_ascii=False), encoding="utf-8"
             )
-        return json.loads(result.stdout)
+            result = _run_script(
+                "backtest_registry.py",
+                "--inventory", str(inventory), "--registry", str(wanted),
+            )
+            if result.returncode != 0:
+                raise PipelineMeasurementError(
+                    "the back-test refused this registry: "
+                    f"{result.stderr or result.stdout}"
+                )
+            return json.loads(result.stdout)
+
+    payload = run(final_census())
+    payload["census_view"] = "final-corrected"
+    raw_replay = run(raw_replay_census())
+    raw_replay["census_view"] = "raw-replay"
+    raw_replay["diagnostic_only"] = True
+    payload["raw_replay"] = raw_replay
+    return payload
 
 
 # --------------------------------------------------------------------------

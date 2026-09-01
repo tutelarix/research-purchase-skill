@@ -39,6 +39,11 @@ pilot through a shipped entry point.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 from typing import Any
 
@@ -71,6 +76,7 @@ RECOVERED_BY_THE_REPAIR = (
 #: already dropped as a version suffix, so dropping `camp` as a class word
 #: leaves those two names agreeing on the brand alone.
 FALSE_RECOVERIES = ("Tatonka Family Camp", "Trimm Camp II")
+SAIVO_4 = "Hilleberg Saivo 4"
 
 
 def registry_models() -> list[str]:
@@ -142,6 +148,54 @@ class TheRulerFoldsDiacriticsAndCapacitySpellings(unittest.TestCase):
         # round: the closure rule drops them and the back-test does not.
         self.assertIn("tent", GENERIC_NAME_TOKENS)
 
+    def test_a_family_placeholder_does_not_recover_a_specific_model(self) -> None:
+        """Catches allowing a known range row into exact-model recall."""
+        inventory = """\
+<!-- research-purchase:section=census-corrections -->
+| Resolution ID | Kind | Brand | Model | Generation | Decision ID | Source | Checked | Observed | Effect |
+|---|---|---|---|---|---|---|---|---|---|
+| RES-1 | range | Hilleberg | Saivo |  | D-1 | https://example.test | 2026-08-14 | Saivo 3 and Saivo 4 | row removed |
+
+<!-- research-purchase:section=model-coverage -->
+| brand | model | generation | catalogue id |
+|---|---|---|---|
+| Hilleberg | Saivo |  | CAT-1 |
+"""
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            inventory_path = root / "inventory.md"
+            registry_path = root / "registry.json"
+            inventory_path.write_text(inventory, encoding="utf-8")
+            registry_path.write_text(json.dumps([SAIVO_4]), encoding="utf-8")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).with_name("backtest_registry.py")),
+                    "--inventory",
+                    str(inventory_path),
+                    "--registry",
+                    str(registry_path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["census_rows_enumerated"], 1)
+        self.assertEqual(payload["recovered_enumerated"], 0)
+        self.assertEqual(payload["missing_models"], [SAIVO_4])
+
+    def test_a_specific_model_still_accepts_capacity_and_class_spelling(self) -> None:
+        """Catches narrowing the matcher until known equivalent spellings break."""
+        self.assertTrue(
+            backtest_registry.matched(
+                "Kelty Rumpus 4",
+                ["Kelty Rumpus 4P Tent"],
+            )
+        )
+
 
 class TheBackTestIsAMeasuredSurface(unittest.TestCase):
     """R6-3, over the third pilot's own data and the buyer's own registry."""
@@ -153,14 +207,24 @@ class TheBackTestIsAMeasuredSurface(unittest.TestCase):
             self.skipTest(f"set {REAL_REGISTRY_ENV}")
         self.registry = registry_models()
 
-    def test_the_repaired_ruler_reports_forty_eight_of_ninety_seven(self) -> None:
+    def test_the_repaired_ruler_reports_the_honest_corrected_result(self) -> None:
         payload = backtest_over(self.registry)
         self.assertEqual(payload["expected"], 97)
         # 44 before this round, and 44 was never a true number: these four were
-        # delivered by the pipeline and hidden by the instrument.
-        self.assertEqual(payload["recovered_enumerated"], 48)
+        # delivered by the pipeline and hidden by the instrument. The raw replay
+        # therefore reached 48; the final corrected census is 47 because its
+        # Saivo family placeholder is not an enumerated Saivo 4.
+        self.assertEqual(payload["census_view"], "final-corrected")
+        self.assertEqual(payload["census_rows_enumerated"], 515)
+        self.assertEqual(payload["recovered_enumerated"], 47)
+        self.assertEqual(payload["raw_replay"]["recovered_enumerated"], 48)
+        self.assertEqual(payload["raw_replay"]["census_view"], "raw-replay")
+        self.assertEqual(payload["raw_replay"]["census_rows_enumerated"], 537)
+        self.assertTrue(payload["raw_replay"]["diagnostic_only"])
         self.assertEqual(payload["recovered_as_lead"], 0)
         missing = set(payload["missing_models"])
+        self.assertIn(SAIVO_4, missing)
+        self.assertNotIn(SAIVO_4, payload["raw_replay"]["missing_models"])
         for model in RECOVERED_BY_THE_REPAIR:
             with self.subTest(model=model):
                 self.assertIn(model, self.registry)
