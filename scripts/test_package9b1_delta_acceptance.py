@@ -18,12 +18,23 @@ WORKSPACE_NAME = "90 — Agent workspace"
 def base_payload() -> dict[str, object]:
     return {
         "criteria": [
-            {"id": "quality", "weight": 1.0, "value_points": [[0, 0], [100, 100]]}
+            {
+                "id": "quality",
+                "weight": 1.0,
+                "value_points": [[0, 0], [100, 100]],
+                "evidence_policy": "fact",
+            }
         ],
         "options": [
             {
                 "id": "model-a",
-                "values": {"quality": 80},
+                "values": {
+                    "quality": {
+                        "utility": 80,
+                        "evidence_status": "verified-primary",
+                        "evidence_source": "fixture product specification",
+                    }
+                },
                 "facts": {"buyable": False},
             }
         ],

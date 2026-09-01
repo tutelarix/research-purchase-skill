@@ -41,6 +41,14 @@ UNCERTAIN_STATUSES = {"unknown", "conflicting"}
 KNOWN_STATUSES = {"known", "verified"}
 UNKNOWN_FACT_SENTINELS = {"", "?", "unknown", "conflicting", "tbd", "n/a", "na"}
 UNCERTAINTY_MODES = {"analogy-penalty", "interval"}
+EVIDENCE_POLICIES = {"fact", "experience"}
+EVIDENCE_STATUSES = {
+    "verified-primary", "corroborated", "anecdotal", "conflicting", "unknown",
+}
+FACT_RESOLVED_EVIDENCE = {"verified-primary", "corroborated"}
+EXPERIENCE_RESOLVED_EVIDENCE = {
+    "verified-primary", "corroborated", "anecdotal",
+}
 CONSTRAINT_KINDS = {"product", "non-functional", "availability", "price"}
 PRICE_CONDITIONS = {"new", "used", "delivered"}
 DECISION_ID_PATTERN = re.compile(r"^D-\d{3,}$")
@@ -199,6 +207,83 @@ def out_of_range_details(
         "sides": sides,
         "handling": "saturated-to-edge-anchor; review anchors and eligibility",
     }
+
+
+def evidence_adjusted_value(
+    value: Any,
+    criterion: dict[str, Any],
+    criterion_id: str,
+    *,
+    project_aware: bool,
+) -> tuple[Any, dict[str, Any] | None]:
+    """Return the value the scorer may resolve and any visible evidence gap.
+
+    A factual claim from a seller or owner remains useful as a lead, but it is
+    not the same observation as an exact-model primary specification.  It is
+    therefore scored through the existing unknown path rather than discarded
+    or rewarded as a certain high number.  Experience criteria keep anecdotal
+    evidence because their approved subject is experience itself.
+    """
+    policy = criterion.get("evidence_policy")
+    if policy is None:
+        if isinstance(value, dict) and (
+            "evidence_status" in value or "evidence_source" in value
+        ):
+            raise ValueError(
+                f"Criterion {criterion_id}: a value carrying evidence metadata "
+                "requires evidence_policy"
+            )
+        return value, None
+    if policy not in EVIDENCE_POLICIES:
+        raise ValueError(
+            f"Criterion {criterion_id}: evidence_policy must be one of "
+            + ", ".join(sorted(EVIDENCE_POLICIES))
+        )
+    if value is None:
+        return value, None
+    if not isinstance(value, dict):
+        context = "Project-aware scoring" if project_aware else f"Criterion {criterion_id}"
+        raise ValueError(
+            f"{context}: values governed by evidence_policy must be objects "
+            "carrying evidence_status and evidence_source"
+        )
+
+    raw_status = value.get("evidence_status")
+    evidence_status = str(raw_status or "").strip().lower()
+    if evidence_status not in EVIDENCE_STATUSES:
+        raise ValueError(
+            f"Criterion {criterion_id}: evidence_status must be one of "
+            + ", ".join(sorted(EVIDENCE_STATUSES))
+        )
+    evidence_source = str(value.get("evidence_source") or "").strip()
+    if not evidence_source:
+        raise ValueError(
+            f"Criterion {criterion_id}: evidence_source must name the source or bounded search"
+        )
+
+    resolved = (
+        FACT_RESOLVED_EVIDENCE if policy == "fact" else EXPERIENCE_RESOLVED_EVIDENCE
+    )
+    if evidence_status in resolved:
+        return value, None
+
+    adjusted = {
+        key: item
+        for key, item in value.items()
+        if key not in {"utility", "utility_low", "utility_high", "low", "high"}
+    }
+    adjusted["status"] = "conflicting" if evidence_status == "conflicting" else "unknown"
+    gap: dict[str, Any] = {
+        "criterion": criterion_id,
+        "evidence_policy": policy,
+        "evidence_status": evidence_status,
+        "evidence_source": evidence_source,
+    }
+    for key in ("utility", "utility_low", "utility_high", "low", "high"):
+        if key in value:
+            gap[f"claimed_{key}"] = value[key]
+    gap["treatment"] = "unknown"
+    return adjusted, gap
 
 
 def utility_interval(
@@ -666,6 +751,12 @@ def prepare_criteria(
         if uncertainty_class is not None and uncertainty_class not in {"required", "important"}:
             raise ValueError(
                 f"Criterion {criterion_id}: uncertainty_class must be required or important"
+            )
+        evidence_policy = criterion.get("evidence_policy")
+        if evidence_policy is not None and evidence_policy not in EVIDENCE_POLICIES:
+            raise ValueError(
+                f"Criterion {criterion_id}: evidence_policy must be one of "
+                + ", ".join(sorted(EVIDENCE_POLICIES))
             )
         unknown = criterion.get("unknown_utility", [0.0, 100.0])
         if (
@@ -1372,8 +1463,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Read a JSON decision model and print separate eligible/pending/excluded groups, "
-            "unknowns, robust weighted scores, and rank sensitivity. Values may be raw numbers, "
-            "{low,high}, {utility}, {utility_low,utility_high}, or null."
+            "unknowns, evidence gaps, robust weighted scores, and rank sensitivity. Values may be "
+            "raw numbers, {low,high}, {utility}, {utility_low,utility_high}, or null."
         )
     )
     parser.add_argument("input", help="Input JSON path or - for stdin")
@@ -1433,6 +1524,18 @@ def main() -> int:
             threshold_bases=threshold_bases,
             fact_contract_rows=fact_contract_rows,
         )
+        if args.project:
+            missing_evidence_policy = sorted(
+                criterion_id
+                for criterion_id, criterion in criterion_map.items()
+                if criterion.get("evidence_policy") not in EVIDENCE_POLICIES
+            )
+            if missing_evidence_policy:
+                raise ValueError(
+                    "Project-aware scoring requires evidence_policy (fact or experience) "
+                    "for every criterion; missing: "
+                    + ", ".join(missing_evidence_policy)
+                )
         product_constraints = [
             item for item in constraints if item.get("constraint_kind") != "availability"
         ]
@@ -1486,6 +1589,7 @@ def main() -> int:
             utilities: dict[str, tuple[float, float]] = {}
             out_of_range: list[dict[str, Any]] = []
             unknown_criteria: list[dict[str, Any]] = []
+            evidence_gaps: list[dict[str, Any]] = []
             confirmations: list[dict[str, Any]] = []
             # C2: a hard limit scores zero below its threshold and the model
             # stays in the table, visible and comparable. Today the only two
@@ -1516,7 +1620,14 @@ def main() -> int:
                         {"criterion": criterion_id, "by_constraint": scored_zero[criterion_id]}
                     )
                     continue
-                value = values.get(criterion_id)
+                value, evidence_gap = evidence_adjusted_value(
+                    values.get(criterion_id),
+                    criterion,
+                    criterion_id,
+                    project_aware=bool(args.project),
+                )
+                if evidence_gap is not None:
+                    evidence_gaps.append(evidence_gap)
                 confirmation = analogy_confirmation(
                     value, criterion, criterion_id, uncertainty_handling
                 )
@@ -1584,6 +1695,7 @@ def main() -> int:
                     "uncertainty_penalty": uncertainty_penalty,
                     "display_uncertainty_penalty_0_10": uncertainty_penalty / 10.0,
                     "needs_confirmation": confirmations,
+                    "evidence_gaps": evidence_gaps,
                     "display_score_0_10": {
                         "low": low / 10.0,
                         "mid": mid / 10.0,
@@ -1686,6 +1798,9 @@ def main() -> int:
         ],
         "criteria_without_declared_shape": _shape_gaps["criteria_without_declared_shape"],
         "criteria_without_uncertainty_class": sorted(ranked.get("unclassified_unknowns", [])),
+        "options_with_unresolved_evidence": sum(
+            1 for item in ranked["ordered"] if item.get("evidence_gaps")
+        ),
         # How many options paid for a gap nobody closed. Named at the top level
         # because a per-option field cannot be read as one number, and the whole
         # point of the charge is that it is visible without opening every row.

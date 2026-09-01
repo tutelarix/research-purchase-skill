@@ -1413,6 +1413,12 @@ MEASURED_CHECKS: tuple[MeasuredCheck, ...] = (
         real_project_required=True,
     ),
     MeasuredCheck(
+        check="a weak factual source cannot earn a resolved score",
+        module="test_source_strength_scoring_acceptance",
+        real_project_required=True,
+        requires="third-project",
+    ),
+    MeasuredCheck(
         check="a catalogue claim stands on the maker's own surface",
         module="test_r17_collection_gaps_acceptance",
         real_project_required=True,

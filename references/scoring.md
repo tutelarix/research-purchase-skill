@@ -145,6 +145,8 @@ The optional `interval` mode remains appropriate for small sets or when a defens
 
 `unknown_utility: [low, high]` defines the plausible utility range used when a value is missing or supplied only as `{"status":"unknown"}`/`{"status":"conflicting"}`; it defaults to `[0, 100]`. Even a zero-width unknown range remains in the uncertainty register with contribution 0 because the fact still needs verification. Unsupported statuses and conflicting value encodings are input errors.
 
+Project-aware scoring carries an evidence contract for every criterion. Declare `evidence_policy: fact|experience`, and encode each non-null value as an object with `evidence_status` and `evidence_source`. Under `fact`, only `verified-primary` and `corroborated` resolve a value. `anecdotal`, `conflicting`, and `unknown` preserve the claim in `evidence_gaps` but score through the ordinary unknown interval and penalty; they never disappear and never become a certain high number. Under `experience`, `anecdotal` is resolved evidence because the criterion's approved subject is owner/reviewer experience. Use that policy only after the user approves experience in the criteria and weight version. A value carrying evidence metadata without a policy is an input error. Historical non-project payloads retain their legacy scalar forms.
+
 Hard facts use raw verified values, `null`, a documented string sentinel (`unknown`, `conflicting`, `tbd`, `n/a`, `?`), or `{"status":"unknown|conflicting"}`. The analogy path never applies to a hard constraint: unknown remains `pending-verification`. The same path applies to a user-enabled non-functional field. Only a verified failure may exclude an option. Incomparable types are errors rather than failed constraints.
 
 At model classification, an official source that does not publish a hard fact is `not-published`, not fail. Keep the model in class, create a visible open question, and carry its candidate as `pending-verification` into provisional scoring. Absence of publication never proves absence of the feature.
@@ -233,6 +235,7 @@ Minimal documented shape:
       "category": "cost",
       "weight": 0.4,
       "uncertainty_class": "important",
+      "evidence_policy": "fact",
       "value_points": [[10000, 100], [20000, 50], [30000, 0]],
       "unknown_utility": [0, 100]
     }
@@ -251,10 +254,10 @@ Minimal documented shape:
     {
       "id": "model-a",
       "facts": {"fits_space": {"status": "unknown"}},
-      "values": {"price": {"status": "conflicting", "utility": 55, "analogy_basis": "same retailer and package tier"}}
+      "values": {"price": {"evidence_status": "conflicting", "evidence_source": "two current seller offers"}}
     }
   ]
 }
 ```
 
-Required keys are `criteria`, each criterion's `id`/`weight`/`value_points`, `options`, and each option's `id`. Hard constraints require `id`, `field`, `op`, and `value`. Every hard-constraint field must exist in the central `fact_contract`; project mode reads that table from the decision contract and requires `purchase_scope`. A repeated per-constraint `constraint_kind` is checked against the central declaration. `cardinality` is optional for legacy compatibility but required by the method for enabled single-valued non-functional fields. Criterion values may be a raw number, `null`, `{low, high}`, `{utility}`, `{utility_low, utility_high}`, or a standalone `{"status":"unknown|conflicting"}`. An analogy-mode unknown utility additionally requires `analogy_basis`, the criterion's `uncertainty_class`, and `classification_basis_id` as `H-###` or `D-###`; an `H-###` makes the calculation provisional. Use exactly one numeric encoding family per value; booleans are not numeric criterion values. Preserve script JSON as calculation evidence but summarize it for the human-facing note.
+Required keys are `criteria`, each criterion's `id`/`weight`/`value_points`, `options`, and each option's `id`. Hard constraints require `id`, `field`, `op`, and `value`. Every hard-constraint field must exist in the central `fact_contract`; project mode reads that table from the decision contract and requires `purchase_scope`, criterion `evidence_policy`, and value evidence metadata. A repeated per-constraint `constraint_kind` is checked against the central declaration. `cardinality` is optional for legacy compatibility but required by the method for enabled single-valued non-functional fields. Outside project-aware scoring, legacy criterion values may be a raw number, `null`, `{low, high}`, `{utility}`, `{utility_low, utility_high}`, or a standalone `{"status":"unknown|conflicting"}`. An analogy-mode unknown utility additionally requires `analogy_basis`, the criterion's `uncertainty_class`, and `classification_basis_id` as `H-###` or `D-###`; an `H-###` makes the calculation provisional. Use exactly one numeric encoding family per value; booleans are not numeric criterion values. Preserve script JSON as calculation evidence but summarize it for the human-facing note.
