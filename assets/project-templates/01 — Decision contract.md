@@ -48,7 +48,7 @@ Changing it takes its own decision, in **either** direction. A second row for th
 <!-- research-purchase:section=forgotten-criteria-menu -->
 ## Commonly forgotten criteria menu
 
-Discuss these as checkboxes, then add category-specific items. `later-viewing` means the criterion will be revisited after real options are shown.
+Discuss these as checkboxes, then add category-specific items. Always consider build quality and durability; when the category can disturb the buyer or other people, also consider noise, vibration, or another relevant disturbance. `later-viewing` means the criterion will be revisited after real options are shown.
 
 | Criterion family | Treatment: include / exclude / later-viewing / not-applicable | User wording / boundary | Decision ID |
 |---|---|---|---|

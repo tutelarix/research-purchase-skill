@@ -316,7 +316,7 @@ class SourceStrengthScoringAcceptance(unittest.TestCase):
 
     def test_unsupported_evidence_contract_version_is_rejected(self) -> None:
         payload = strict_evidence_payload()
-        payload["evidence_contract_version"] = 3
+        payload["evidence_contract_version"] = 4
 
         result = run_script(SCORER, "-", stdin=payload)
 

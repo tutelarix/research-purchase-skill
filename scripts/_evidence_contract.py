@@ -18,10 +18,13 @@ SOURCE_TYPES = {
     "manufacturer-datasheet", "manufacturer-manual", "manufacturer-page",
     "independent-test", "seller-card", "owner-report", "bounded-search",
 }
+EVIDENCE_SUBJECTS = {"product", "seller", "service-delivery", "platform-marketplace"}
+METRIC_KINDS = {"measurement", "rating", "binary", "count", "narrative"}
 REASON_CODES = {
     "source-type-not-accepted", "identity-missing", "identity-mismatch",
     "required-condition-missing", "revision-missing", "location-missing",
     "unresolved-source-conflict", "evidence-status-unresolved",
+    "subject-missing", "subject-invalid", "subject-mismatch", "review-count-missing",
 }
 
 
@@ -106,14 +109,30 @@ def _unresolved_conflicts(raw: Any) -> bool:
 
 def validate_evidence_contract(
     version: Any, criteria: Iterable[dict[str, Any]],
-) -> bool:
-    """Validate the input-level contract and return whether strict v2 is active."""
+) -> int:
+    """Validate the input-level contract and return its active strict version."""
     if version is None:
-        return False
-    if isinstance(version, bool) or version != 2:
-        raise ValueError("evidence_contract_version must be 2 when present")
+        return 0
+    if isinstance(version, bool) or version not in {2, 3}:
+        raise ValueError("evidence_contract_version must be 2 or 3 when present")
     for criterion in criteria:
         criterion_id = str(criterion.get("id") or "").strip()
+        if version >= 3:
+            for key in ("measures", "unit", "direction"):
+                if not _nonempty_text(criterion.get(key)):
+                    raise ValueError(
+                        f"Criterion {criterion_id}: evidence contract v3 requires {key}"
+                    )
+            if criterion.get("metric_subject") not in EVIDENCE_SUBJECTS:
+                raise ValueError(
+                    f"Criterion {criterion_id}: metric_subject must be one of "
+                    + ", ".join(sorted(EVIDENCE_SUBJECTS))
+                )
+            if criterion.get("metric_kind") not in METRIC_KINDS:
+                raise ValueError(
+                    f"Criterion {criterion_id}: metric_kind must be one of "
+                    + ", ".join(sorted(METRIC_KINDS))
+                )
         if criterion.get("evidence_policy") != "fact":
             continue
         requirements = criterion.get("evidence_requirements")
@@ -149,11 +168,11 @@ def validate_evidence_contract(
         for key in ("require_revision", "require_location"):
             if key in requirements and not isinstance(requirements[key], bool):
                 raise ValueError(f"Criterion {criterion_id}: {key} must be boolean")
-    return True
+    return int(version)
 
 
 def resolve_evidence(
-    value: Any, criterion: dict[str, Any], option_identity: Any, strict: bool,
+    value: Any, criterion: dict[str, Any], option_identity: Any, strict: int,
 ) -> tuple[Any, dict[str, Any] | None]:
     """Return the value the scorer may resolve and a reasoned visible gap."""
     criterion_id = str(criterion.get("id") or "").strip()
@@ -206,11 +225,33 @@ def resolve_evidence(
             reason_codes=["evidence-status-unresolved"] if strict else None,
             conflicting=conflicting,
         )
+    semantic_reasons: list[str] = []
+    if strict >= 3:
+        evidence_subject = _text(value.get("evidence_subject"))
+        if not evidence_subject:
+            semantic_reasons.append("subject-missing")
+        elif evidence_subject not in EVIDENCE_SUBJECTS:
+            semantic_reasons.append("subject-invalid")
+        elif evidence_subject != _text(criterion.get("metric_subject")):
+            semantic_reasons.append("subject-mismatch")
+        if criterion.get("metric_kind") == "rating":
+            review_count = value.get("review_count")
+            if (
+                isinstance(review_count, bool)
+                or not isinstance(review_count, int)
+                or review_count <= 0
+            ):
+                semantic_reasons.append("review-count-missing")
     if policy == "experience" or not strict:
+        if semantic_reasons:
+            return _adjusted_unknown(value, conflicting=False), _gap(
+                value, criterion_id, policy, evidence_status, evidence_source,
+                reason_codes=semantic_reasons,
+            )
         return value, None
 
     requirements = criterion["evidence_requirements"]
-    reasons: list[str] = []
+    reasons: list[str] = list(semantic_reasons)
     details: dict[str, Any] = {}
     source_type = _text(value.get("evidence_source_type"))
     if source_type not in requirements["source_types"]:

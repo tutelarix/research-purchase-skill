@@ -1420,6 +1420,30 @@ def clean_result(item: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in item.items() if not key.startswith("_")}
 
 
+def build_rank_spot_check(ordered: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Copy inspectable top/middle/bottom rows from the actual ordered result."""
+    if not ordered:
+        return []
+    indexes = [("top", 0)]
+    if len(ordered) > 2:
+        indexes.append(("middle", (len(ordered) - 1) // 2))
+    if len(ordered) > 1:
+        indexes.append(("bottom", len(ordered) - 1))
+    return [
+        {
+            "position": position,
+            "result_index": index,
+            "id": ordered[index].get("id"),
+            "eligibility": ordered[index].get("eligibility"),
+            "score_low": ordered[index].get("score_low"),
+            "score_mid": ordered[index].get("score_mid"),
+            "score_high": ordered[index].get("score_high"),
+            "finalist_membership": ordered[index].get("finalist_membership"),
+        }
+        for position, index in indexes
+    ]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
@@ -1895,6 +1919,7 @@ def main() -> int:
         ),
         "result_groups": ranked["groups"],
         "sensitivity": ranked["sensitivity"],
+        "rank_spot_check": build_rank_spot_check(ranked["ordered"]),
         "results": [clean_result(item) for item in ranked["ordered"]],
         "interpretation": (
             "Use finalist_membership to assemble the chosen finalist set and finalist_rank only when "

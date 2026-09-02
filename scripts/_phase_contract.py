@@ -784,10 +784,21 @@ def _census_logs(files: dict[str, str], agent_mode: str) -> dict[str, Any]:
     census_rows = 0
     metrics_rows = 0
     declared_none = True
+    query_families: set[str] = set()
+    query_family_rows = 0
+    legacy_query_rows = 0
+    required_query_families = {
+        "category-synonyms", "use-scenarios", "buyer-circumstances",
+        "feature-terms", "brands-families", "market-retail",
+    }
     for document_id in route_ids:
         content = one(files, document_id)
         header, rows = parse_markdown_table_with_header_after_marker(content, "census-search-log")
         accepted_headers = {
+            (
+                "pass: census / classification", "lane", "query family", "surface",
+                "query/partition", "constraint ids applied", "rows found",
+            ),
             (
                 "pass: census / classification", "lane", "surface", "query/partition",
                 "constraint ids applied", "rows found",
@@ -803,12 +814,23 @@ def _census_logs(files: dict[str, str], agent_mode: str) -> dict[str, Any]:
             continue
         for row in rows:
             rows_total += 1
-            if len(row) != 6 or row[0].strip() not in {"census", "classification"}:
+            if len(row) not in {6, 7} or row[0].strip() not in {"census", "classification"}:
                 issues.append("census-search-log-row-invalid")
                 continue
+            if len(row) == 7:
+                family = row[2].strip()
+                if family not in required_query_families:
+                    issues.append("census-query-family-invalid")
+                else:
+                    query_families.add(family)
+                    query_family_rows += 1
+                constraint_index = 5
+            else:
+                legacy_query_rows += 1
+                constraint_index = 4
             if row[0].strip() == "census":
                 census_rows += 1
-                if row[4].strip().lower() not in {"none", "n/a"}:
+                if row[constraint_index].strip().lower() not in {"none", "n/a"}:
                     declared_none = False
                     issues.append("census-used-constraint-filter")
         metrics_header, metrics = parse_markdown_table_with_header_after_marker(content, "execution-metrics")
@@ -834,6 +856,14 @@ def _census_logs(files: dict[str, str], agent_mode: str) -> dict[str, Any]:
                 metrics_rows += 1
     if census_rows == 0:
         issues.append("census-search-log-missing")
+    if query_family_rows and legacy_query_rows:
+        issues.append("census-query-family-contract-mixed")
+    missing_query_families = sorted(required_query_families - query_families)
+    if query_family_rows:
+        issues.extend(
+            f"census-query-family-missing:{family}"
+            for family in missing_query_families
+        )
     return {
         "valid": not issues,
         "issues": issues,
@@ -841,6 +871,12 @@ def _census_logs(files: dict[str, str], agent_mode: str) -> dict[str, Any]:
             "rows": rows_total,
             "census_rows": census_rows,
             "execution_metrics_rows": metrics_rows,
+            "query_family_contract": (
+                "query-family-v1" if query_family_rows else "legacy-unmeasured"
+            ),
+            "query_family_rows": query_family_rows,
+            "query_families_seen": sorted(query_families),
+            "query_families_missing": missing_query_families if query_family_rows else [],
             "procedure_declaration": (
                 "procedure-declared" if declared_none and census_rows else "declaration-conflicted"
             ),
@@ -1066,34 +1102,15 @@ def validate_phase_contract(
     # this states is "once you keep the ledger, keep it", and the motorcycle
     # run is inside it -- E0 closed on the first day and nothing after.
     ledger_in_use = any(status == "closed" for status in statuses)
-    # A reopen rewinds the ledger over artefacts that stay where they are --
-    # that is the whole point of it -- so the phases *after* a reopened one
-    # legitimately read `not-reached` over notes full of work. Those, and only
-    # those, are exempt.
-    #
-    # Both halves of that sentence are repairs. The first version exempted the
-    # whole project on any reopen record, and an audit pointed out the tent
-    # pilot carries six of them: both checks were permanently dead there. The
-    # second: a row is only a reopen record if it has the shape
-    # `validate_reopen_disclosure` reads, because the first version counted a
-    # row of eight empty cells, which is what an evader would write and which
-    # that validator ignores in silence.
-    reopened_from = len(PHASES)
-    for row in parse_markdown_table_after_marker(state, "phase-reopen-log"):
-        if len(row) != 8:
-            continue
-        phase_key, _stamp, decision = (cell.strip() for cell in row[:3])
-        entries, sealed = row[5].strip(), row[6].strip()
-        if not entries.isdigit() or not DIGEST.fullmatch(sealed):
-            continue
-        if not re.fullmatch(r"D-\d{3,}", decision) or phase_key not in PHASE_ORDER:
-            continue
-        reopened_from = min(reopened_from, PHASE_ORDER[phase_key] + 1)
+    # Reopening retires closure claims; it never retires the work already in
+    # the notes.  Downstream artefacts therefore remain visible and must keep
+    # participating in the same reachability and ordering checks until their
+    # phases are refreshed and closed again.  A permanent exemption attached
+    # to a historical reopen row made one E0 reopen silence every later check.
     worked_without_closing = sorted(
         f"{stage}: {rows_by_stage[stage.split()[0]]} rows written"
         for index, (stage, _gate, _ids) in enumerate(PHASES)
         if ledger_in_use
-        and index < reopened_from
         and rows[index][1].strip() == "not-reached"
         and rows_by_stage[stage.split()[0]]
     )
@@ -1115,7 +1132,7 @@ def validate_phase_contract(
     freeze_closed = rows[PHASE_ORDER["E2"]][1].strip() == "closed"
     scoring_model_before_freeze = (
         rows_by_stage["E4"]
-        if ledger_in_use and PHASE_ORDER["E4"] < reopened_from and not freeze_closed
+        if ledger_in_use and not freeze_closed
         else 0
     )
     if scoring_model_before_freeze:

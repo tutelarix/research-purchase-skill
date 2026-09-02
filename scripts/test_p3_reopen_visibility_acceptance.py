@@ -113,7 +113,10 @@ class ReopenVisibilityAcceptance(unittest.TestCase):
             disclose_reopen(project, "D-084")
             self.assertEqual(reopen(project, "E0", "D-084").returncode, 0)
             self.assertEqual(close(project, "E0").returncode, 0)
-            self.assertEqual(plain_validate(project)["issues"], [])
+            self.assertEqual(
+                plain_validate(project)["issues"],
+                ["phase-worked-while-recorded-not-reached"],
+            )
             note = managed_note(project, "user-state")
             note.write_text(
                 note.read_text(encoding="utf-8").replace(REOPEN_QUOTE, "something else"),
@@ -134,7 +137,10 @@ class ReopenVisibilityAcceptance(unittest.TestCase):
             disclose_reopen(project, "D-901")
             self.assertEqual(close(project, "E0").returncode, 0)
             report = plain_validate(project)
-            self.assertEqual(report["issues"], [])
+            self.assertEqual(
+                report["issues"],
+                ["phase-worked-while-recorded-not-reached"],
+            )
             self.assertIn(
                 "phase-section-reseal-differs:E0/decision-log/decision-log",
                 report["phase_disclosures"],
@@ -172,7 +178,10 @@ class ReopenVisibilityAcceptance(unittest.TestCase):
             disclose_reopen(project, "D-085")
             self.assertEqual(reopen(project, "E0", "D-085").returncode, 0)
             self.assertEqual(close(project, "E0").returncode, 0)
-            self.assertEqual(plain_validate(project)["issues"], [])
+            self.assertEqual(
+                plain_validate(project)["issues"],
+                ["phase-worked-while-recorded-not-reached"],
+            )
 
     def test_two_reopens_with_the_same_quotation_are_told_apart(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

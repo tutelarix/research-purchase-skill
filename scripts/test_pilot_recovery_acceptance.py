@@ -262,13 +262,13 @@ class PilotRecoveryAcceptance(unittest.TestCase):
             project = init_standard(Path(raw))
             coverage = managed_note(project, "coverage-a")
             census_table = (
-                "| Pass: census / classification | Lane | Surface | Query/partition | Constraint IDs applied | Rows found |\n"
-                "|---|---|---|---|---|---:|"
+                "| Pass: census / classification | Lane | Query family | Surface | Query/partition | Constraint IDs applied | Rows found |\n"
+                "|---|---|---|---|---|---|---:|"
             )
             coverage.write_text(coverage.read_text().replace(
                 census_table,
                 census_table + "\n"
-                "| census | catalog | maker | aluminium family tents | H-006 | 6 |",
+                "| census | catalog | feature-terms | maker | aluminium family tents | H-006 | 6 |",
                 1,
             ))
             from _phase_contract import validate_phase_gate

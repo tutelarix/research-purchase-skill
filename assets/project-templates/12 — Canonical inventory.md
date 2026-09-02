@@ -26,8 +26,8 @@ Write `Brands found` as a leading integer with an optional explanatory text suff
 
 Keep these rows empty in `standard`/`full`, where route registers own them.
 
-| Pass: census / classification | Lane | Surface | Query/partition | Constraint IDs applied | Rows found |
-|---|---|---|---|---|---:|
+| Pass: census / classification | Lane | Query family | Surface | Query/partition | Constraint IDs applied | Rows found |
+|---|---|---|---|---|---|---:|
 
 <!-- research-purchase:section=execution-metrics -->
 ## Compact route metrics (`quick`)

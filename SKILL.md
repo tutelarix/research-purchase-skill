@@ -5,20 +5,20 @@ description: "Use when choosing a physical product, discovering models or SKUs, 
 
 # Evidence-first purchase research
 
-Help the user decide. Research, verify, calculate, and explain. Keep gaps visible. Do not order or pay without separate authorization.
+Find the full set of interesting models; do not hide a promising option. Then verify, compare, and help the user choose. Keep gaps visible. Never order or pay without separate authorization.
 
 Resolve relative paths from this skill directory.
 
 ## Start with a short dialogue
 
 1. Reply in the language of the user's first substantive message unless they choose another. Localize reports and buyer-facing project notes while keeping stable machine IDs in English. Keep `90 — Agent workspace` English. Read [modes and language](references/modes-and-language.md) before the first reply.
-2. If the product or category is not named, ask for it first. Ask whether to work in chat or create project files. If files are wanted, obtain the exact folder and general approval for the write package; a missing folder never blocks intake. Record the project language.
+2. **Capability preflight.** If the product or category is not named, ask for it first. Confirm browser/search, project read/write, bundled scripts/Python, and the selected independent-route capability. Explain any limitation and offer chat, single-pass, or targeted user help; never turn a missing tool into a market conclusion. Ask whether to work in chat or create project files, then obtain the folder and write approval if needed. Record the project language.
 3. **The buyer never sees a machine identifier.** Offer every option by its name in his language plus one line on what it means; the identifier goes in the record. Depth, research mode, criterion levels alike.
 4. **Ask, never assume:** budget, country and market, new or used, his experience with the category, body or space dimensions, use scenario, running costs.
 5. **Teach before asking.** Before the first criterion question, give the orienting briefing: the classes, the 5–7 axes they differ on, and **a paragraph under a `###` heading per axis** — what it is, how it changes the owner's life, the normal range, what you give up either way. No models. End with the price picture; this replaces a separate niche pre-analysis.
 6. Then ask in 3–4 groups: scenarios, market, timing, new/used, depth. Budget is **two numbers asked after the briefing** and stepped by the distribution it showed — the comfortable limit, and the absolute ceiling above which you do not look.
 7. **Never ask the depth question without the cost table**: per level, the interview groups, enumeration surfaces and brands to triage, and what it may miss.
-8. Show the research modes and record the choice before discovery. Pass the intake gate.
+8. Show three buyer-facing choices in plain language: independent parallel research, a second fresh pass by the same agent, and one coordinated pass. Record the selected stable mode ID internally before discovery and pass the intake gate.
 9. **Questions and explanation first, then criteria and the research plan, only then models.**
 10. Treat research depth and artifact profile as separate choices; default them to the same label.
 11. If the user says “I don't know yet,” record the item as open, propose a labeled working hypothesis, and schedule it for confirmation before it affects eligibility, scoring, or a list cut.
@@ -28,7 +28,7 @@ Resolve relative paths from this skill directory.
 ## Run the decision workflow
 
 1. **Decision contract.** Record scenarios, budget bands or open budget hypothesis, comparison currency, market scope, requirement types, exact model/SKU unit, evidence rules, artifact profile, delegation, and gates.
-2. **Discovery.** After the intake gate, run `sync_agent_brief.py`; dispatch only its current brief with assigned catalog, retail, experience, and adjacent lanes. Read [route report schema](references/route-report-schema.md) before dispatch. Routes return JSON; validate them and pass `--check-binding-only` before the writing merge.
+2. **Discovery.** After intake, run `sync_agent_brief.py`; dispatch its current brief with catalog, retail, experience, and adjacent lanes. Across routes cover category/synonym, use-scenario, buyer-circumstance, feature, brand/family, and market/retail queries; ask once for the buyer's wording. Validate route JSON and pass `--check-binding-only` before merge.
 3. **Coverage and iterative narrowing.** Follow [evidence and coverage](references/evidence-and-coverage.md), then show inventory, gaps, and preliminary profiles before the user chooses list size and composition. After viewing real options, record new attractions, irritations, or needs in an append-only round. Reopen only affected phases; a new scoring criterion needs approved criteria and weight versions.
 4. **Canonical evidence.** Agree category fields and shapes before a material cut. Keep tuples raw unless axes are labelled. Score facts only when their versioned contract in [scoring](references/scoring.md) passes; keep weaker claims/conflicts explicit. Map differentiating features to a criterion or capped `residual-bonus`. Show the table.
 5. **Preferences and scoring.** Confirm criteria, value functions, materiality threshold, uncertainty mode, and weighting method before ranking. Every value function carries a **shape the buyer chose**, breaking at the level he already named. **No number removes a model until he confirms that number**, shown the class conventions first: a deferred threshold only ranks, a named blocker is never softened, and a rule that removed a noticeable share shows what it removed. `standard` and `full` need approved weights and a preserved base ranking; the agent never skips scoring on its own.
@@ -44,7 +44,7 @@ Use the phase details in [workflow](references/workflow.md). Compress phases in 
 
 - Distinguish verified fact, testimony, inference, anecdote, conflict, and unknown so the recommendation shows what can change.
 - Build the brand list from the buyer's market before any open search: the national aggregator, the national distributor, then the two largest national retailers. E1 requires all three classes, accessible, and names any it lacks; only then go international, across US, UK, DE, IT, PL plus the buyer's market, asked once at intake. When a trail leads outside that set, enumerate that brand's own catalogue, not that country's market.
-- Record every model named in a source a route read in `mentioned_models`. The merge promotes it as a lead — unchecked, no band, no coverage credit — into the data queue. A name the route found and had nowhere to put is how pilot 3 missed the tent the buyer chose.
+- Record every model named in a source a route read in `mentioned_models`. The merge promotes it as a visible lead — unchecked, no band, no coverage credit — into the data queue.
 - Use official sources for identity/specifications, sellers for price/availability, and independent tests/forums for measured behavior and experience. Rating without review count is not quality evidence.
 - For an image-only fact, verify the exact SKU, label, unit, and meaning; do not infer an unlabeled value from pixels or perspective because the result is not auditable.
 - For one unresolved model/fact, allow a primary pass, an independent pass, and at most one genuinely new targeted delta. Then ask for targeted user help or record `pending-verification`, accepted uncertainty, or exclusion so one model cannot consume the whole research budget. That budget is named in a unit before it is spent — sources per object, times the number of objects — and changing it in either direction is a new decision.
@@ -58,7 +58,7 @@ For `quick`, use three bundled gates: (1) scope/criteria/files, (2) candidate se
 
 **Propose, then do.** Before searching and before changing documents, name what you are about to do and wait for an answer. **A conditional or thinking-aloud remark is not permission** — "maybe we could look at X", "I'd probably pick between these two" — and neither is silence. Ask for the word.
 
-Use the bounded-review protocol in [multi-agent protocol](references/multi-agent.md). Reopen a completed phase only for evidence that can change eligibility, a list, or the recommendation.
+Use the bounded-review protocol in [multi-agent protocol](references/multi-agent.md). Reopen only the earliest affected phase; later artefacts stay visible but stale until refreshed, and a historical reopen never exempts checks.
 
 ## Keep project artifacts proportional
 
@@ -78,4 +78,4 @@ Write for a human: lead with the conclusion, decision impact, user choice, and n
 - Read [project structure](references/project-structure.md) before file creation, localization, linking, or validation.
 - Read [platforms](references/platforms.md) only for installation or transfer between OpenAI and Claude.
 - Read [video evidence route](references/video-evidence-route.md) before promising, planning, or reporting video evidence.
-- Never write a project-specific script. The bundled ones own their acts: `init_project.py` and `new_user_note.py` create notes, `build_category_table.py` builds the buyer's table, `validate_route_report.py` and `merge_route_reports.py` produce every canonical census (corrections included), `normalize_route_report.py` repairs a report, `backtest_registry.py` back-tests, `ahp_weights.py` and `score_options.py` weight and score, `validate_project.py` validates, `close_phase.py` and `reopen_phase.py` move phases, `write_video_launcher.py` gives the buyer the video route as a double-clickable file (never the `.sh` itself), and `cleanup_project.py` clears up at the end. Read the reference above that owns the act before running one; each carries the flags, the refusals and the failure modes.
+- Never write a project-specific script. Use the bundled command that owns the act; [project structure](references/project-structure.md) maps commands, flags, refusals, and outputs.

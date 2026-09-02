@@ -40,6 +40,10 @@ Without the common scoring IDs, return a facts-only handoff or label an explicit
 
 Never combine census and classification in one search instruction. A census query records `Constraint IDs applied = none`; hard constraints belong only to the later classification pass.
 
+## Query-family coverage
+
+Across the route union cover `category-synonyms`, `use-scenarios`, `buyer-circumstances`, `feature-terms`, `brands-families`, and `market-retail`. Ask once for the buyer's own search wording and record either the exact wording or `none-supplied`. These are coverage families, not shared query strings: independent routes derive their own concrete queries and remain blind to peer results until merge.
+
 <!-- research-purchase:section=route-handoff -->
 ## Recoverable route handoff
 

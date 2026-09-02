@@ -51,6 +51,8 @@ Then show the buyer which criteria describe one mechanism and ask him. Two names
 
 For each criterion define direction, unit, worst/acceptable/good/best anchors, a piecewise utility function on 0–100, and an uncertainty interval. Saturating outside anchors is allowed only when intentional; every out-of-range observation must be reported for anchor/eligibility review.
 
+For new scoring payloads use `evidence_contract_version: 3`. Every criterion then names `measures`, `metric_subject` (`product`, `seller`, `service-delivery`, or `platform-marketplace`), `metric_kind`, `unit`, and `direction`. Every evidence value names the same `evidence_subject`. A subject mismatch becomes an explicit unknown rather than a score. A `rating` also needs a positive `review_count`; stars without their population are not product-quality evidence. Version 2 remains readable for completed runs and is explicitly less measured.
+
 **The shape belongs to the buyer, not to the characteristic.** A linear function from market minimum to maximum always rewards excess: 5000 mm reads as better than 4000 when everything above 3000 already keeps the rain out. Record a `Shape` for every value function, one of four:
 
 - `threshold-with-saturation` — falls away sharply below his level and is nearly flat above it. The penalty accelerates downward: 8 seconds to 100 scores 8, 10 seconds 6, 12 seconds 3, while 6 seconds scores 9 and 5 seconds 9.5.
@@ -65,6 +67,8 @@ Ask by drawing two curves in words for this very product — "I need it to be en
 **The break point is the level he already named.** It is the blocker level from the criterion scale, copied, not asked again: one number from two ends. A second question about the same number means the pair was built wrong. `linear` has no break point, and demanding one is asking where a straight line bends.
 
 Price is both an actual number with currency/delivered cost and a utility. Define one comparison currency in the decision contract; record every conversion rate, source, and date. Price anchors and price utility apply only to delivered cost converted into that common currency. For a cross-border candidate, state tax and duty uncertainty once at this delivered-cost decision point. Do not invent a duty rate, threshold, or amount without a current authoritative source. Never show only “price score.” Avoid treating rating without review count as a quality measure.
+
+Every scorer output carries `rank_spot_check`, copied from the actual ordered rows at the top, middle, and bottom. After a recompute compare those IDs and low/mid/high scores with the rendered table before describing the ranking; do not calculate substitute sample rows by hand.
 
 Map differentiating features such as premium zippers, through-ventilation, direct-to-frame guylines, an extra probe, or motorcycle safety systems through their benefit mechanism and scenario. Prefer mapping to an existing criterion. Otherwise create a user-approved new criterion or a small capped residual bonus. Record downside/cost and prevent double counting.
 

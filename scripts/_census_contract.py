@@ -57,7 +57,10 @@ E2_SECTION_HEADERS: dict[str, tuple[tuple[str, ...], ...]] = {
     "category-boundary": (("boundary id", "comparison unit", "included", "excluded", "basis id"),),
     "census-facet-plan": (("facet", "visible on", "purpose"),),
     "capacity-bands": (("band", "values", "walk rule", "terminal", "basis id"),),
-    "census-search-log": (("pass: census / classification", "lane", "surface", "query/partition", "constraint ids applied", "rows found"),),
+    "census-search-log": (
+        ("pass: census / classification", "lane", "query family", "surface", "query/partition", "constraint ids applied", "rows found"),
+        ("pass: census / classification", "lane", "surface", "query/partition", "constraint ids applied", "rows found"),
+    ),
     "execution-metrics": (("route", "surfaces", "pages/partitions", "unique models", "duplicates", "elapsed minutes", "token usage", "stop reason"),),
     "model-catalogue-surfaces": (("catalogue id", "brand", "market", "surface type", "source", "date", "access", "claim", "access reason", "alternative scope"),),
     "catalogue-depth-evidence": (("catalogue id", "pagination trace", "last page reached", "second surface id", "gap basis id", "reason"),),

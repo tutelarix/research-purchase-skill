@@ -263,8 +263,8 @@ class SecondPilotPackageAAcceptance(unittest.TestCase):
             route = managed_note(project, "coverage-a")
             route.write_text(
                 route.read_text(encoding="utf-8").replace(
-                    "| Pass: census / classification | Lane | Surface | Query/partition | Constraint IDs applied | Rows found |",
-                    "| Wrong | Lane | Surface | Query/partition | Constraint IDs applied | Rows found |",
+                    "| Pass: census / classification | Lane | Query family | Surface | Query/partition | Constraint IDs applied | Rows found |",
+                    "| Wrong | Lane | Query family | Surface | Query/partition | Constraint IDs applied | Rows found |",
                 ),
                 encoding="utf-8",
             )

@@ -30,6 +30,13 @@ Only the user can approve skipping numerical scoring after seeing a profile-base
 
 Sensitivity scenarios use a `scenario_id` and a separate score column or section; never merge different matrix IDs into one base ranking.
 
+## Rank spot-check from the scorer output
+
+After every recompute, copy the scorer's `rank_spot_check` rows for `top`, `middle`, and `bottom` and compare their IDs and low/mid/high scores with the displayed table. This is an inspection of actual output rows, not a second calculation.
+
+| Position | Result index | Model/SKU | Score low | Score mid | Score high | Checked against displayed row |
+|---|---:|---|---:|---:|---:|---|
+
 <!-- research-purchase:section=ranking-history -->
 ## Ranking history after preference changes
 

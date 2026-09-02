@@ -14,6 +14,8 @@ Give every route the same brief version: scope, exact comparison unit, market, c
 
 The coordinator runs `sync_agent_brief.py` after the intake gate and sends the generated contract unchanged. A route copies its `Brief ID`; it never invents or edits one. An approved change to scope, depth, mode, budget, or minimum route assignment requires a new generated contract and new reports under its ID. Finding an additional model is not a scope change: keep it in the current report or a supplemental route under the same current brief, so late discoveries expand the census rather than disappear.
 
+The route union covers six query families: `category-synonyms`, `use-scenarios`, `buyer-circumstances`, `feature-terms`, `brands-families`, and `market-retail`, plus the buyer's exact wording when supplied. These are obligations, not shared strings. Independent routes derive different concrete queries from the same brief and record the family beside each query; the coordinator checks the union before freeze.
+
 ## Isolation modes
 
 In `true-independent`, do not expose one route's candidate list, rankings, or conclusions to the other before both production passes finish. Shared user decisions and brief facts are allowed. In `sequential-rederivation`, the same model must restart route B from the original brief and independent channels without consulting route A's candidate list until reconciliation. Label the limitation. In `single-pass`, do not pretend a second route existed and do not create B/joint artifacts.

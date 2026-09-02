@@ -95,6 +95,8 @@ A project written before the table existed still validates from its Markdown `pr
 
 For finalist experience and character, distinguish measurements/demonstrations from reviewer opinions, advertising claims, and personal impressions. Every short quote or paraphrase names its source type, source/URL, checked date, and testimony label. Repeated owner reports strengthen a narrative pattern but do not become an objective specification. Emotional testimony remains `narrative-only` unless the user explicitly creates a scoring criterion and approves new criteria and weight versions.
 
+A review also names its subject: the exact `product`, the `seller`, `service-delivery`, or the `platform-marketplace`. These subjects never substitute for one another. A seller's reputation may support a seller-risk criterion; it cannot raise the product's build-quality or reliability score. A rating without its review count remains weak narrative context, not a resolved quality metric.
+
 **The card carries the sources, not only the conclusion drawn from them.** Every finalist card holds three evidence blocks — the reviews found, the owner reports found, and what was *shown* against what was *said* — and each source in them names its link, its channel and its date, so a buyer can walk any sentence on the card back to where it came from. A block with nothing in it is written as **"looked, did not find"**, saying where you looked; it never simply disappears, because a card that drops an empty block cannot be told from a card nobody looked for. The canonical index behind those blocks is the `finalist-evidence` table in the finalist research note, and the finalist gate refuses a finalist that has no row in it.
 
 When an actual catalog is accessible, open the exact category with confirmed hard filters and record URL, market, date, result count, filters, and access limits. Review at least price high-to-low, rating high-to-low, review count/popularity, and newest. Enumerate all pages for a moderate set; for a large set, partition by category, brand, or price band and merge unique models.
@@ -108,6 +110,8 @@ Keep new, used, and delivered prices as separate facts. If used products are in 
 If only search snippets are accessible, mark the channel `channel-not-enumerable`. Use a documented query surrogate across hard requirements, expensive/top-rated/popular/new, brands, families, and price bands. Never claim that all pages or models were reviewed.
 
 ## Absence claims and inaccessible sources
+
+Before a coverage claim, compare the current tool/browser capability with each relevant channel's recorded access status and date. If a previously blocked channel is newly available, run one targeted supplemental route over that affected channel, merge every new model into the same inventory union, and refresh only the dependent coverage result. Do not restart unrelated routes, and do not let an old blocked status support a current absence claim.
 
 An **absence claim** from a finite search is always scoped. For availability, tests, spare parts, failure reports, features, or models, write `Not found in the named accessible sources as of DATE`, then list the checked and inaccessible sources. Do not write that something does not exist unless a positive authoritative source supports that exact claim and scope.
 
