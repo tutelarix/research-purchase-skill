@@ -606,6 +606,15 @@ class WhatRestsOnInstructionAlone(unittest.TestCase):
         self.assertIn("only then models", skill)
         self.assertIn("never sees a machine identifier", skill)
 
+    def test_an_unnamed_product_is_asked_before_the_briefing(self) -> None:
+        skill = self.read("SKILL.md")
+        category_first = "If the product or category is not named, ask for it first."
+        self.assertIn(category_first, skill)
+        self.assertLess(
+            skill.index(category_first),
+            skill.index("give the orienting briefing"),
+        )
+
     def test_the_product_parameter_rule_is_written_where_criteria_are_defined(self) -> None:
         scoring = self.read("references/scoring.md")
         self.assertIn("never in the buyer's body", scoring)

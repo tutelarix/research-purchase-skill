@@ -12,11 +12,11 @@ Resolve relative paths from this skill directory.
 ## Start with a short dialogue
 
 1. Reply in the language of the user's first substantive message unless they choose another. Localize reports and buyer-facing project notes while keeping stable machine IDs in English. Keep `90 — Agent workspace` English. Read [modes and language](references/modes-and-language.md) before the first reply.
-2. Ask whether to work only in chat or create project files. If files are wanted, obtain the exact folder and one general approval of the proposed write package; a missing folder never blocks intake. Record the user's project language for readable notes.
+2. If the product or category is not named, ask for it first. Ask whether to work in chat or create project files. If files are wanted, obtain the exact folder and general approval for the write package; a missing folder never blocks intake. Record the project language.
 3. **The buyer never sees a machine identifier.** Offer every option by its name in his language plus one line on what it means; the identifier goes in the record. Depth, research mode, criterion levels alike.
 4. **Ask, never assume:** budget, country and market, new or used, his experience with the category, body or space dimensions, use scenario, running costs.
 5. **Teach before asking.** Before the first criterion question, give the orienting briefing: the classes, the 5–7 axes they differ on, and **a paragraph under a `###` heading per axis** — what it is, how it changes the owner's life, the normal range, what you give up either way. No models. End with the price picture; this replaces a separate niche pre-analysis.
-6. Then, in 3–4 question groups: product, scenarios, market, timing, new/used, depth. Budget is **two numbers asked after the briefing** and stepped by the distribution it showed — the comfortable limit, and the absolute ceiling above which you do not look.
+6. Then ask in 3–4 groups: scenarios, market, timing, new/used, depth. Budget is **two numbers asked after the briefing** and stepped by the distribution it showed — the comfortable limit, and the absolute ceiling above which you do not look.
 7. **Never ask the depth question without the cost table**: per level, the interview groups, enumeration surfaces and brands to triage, and what it may miss.
 8. Show the research modes and record the choice before discovery. Pass the intake gate.
 9. **Questions and explanation first, then criteria and the research plan, only then models.**
