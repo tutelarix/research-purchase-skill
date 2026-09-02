@@ -286,12 +286,34 @@ class ComponentCompatibilityAcceptance(unittest.TestCase):
     def test_a_kit_recommendation_requires_the_real_pairwise_checks(self) -> None:
         project = real_third_project_path()
         assert project is not None
-        lessons = (project / "Уроки для скіла.md").read_text(encoding="utf-8")
-        self.assertIn("Одна батарея SE-F5 Pro-C віддає 100 А", lessons)
-        self.assertIn("Інвертору Deye 6K треба 135 А", lessons)
-        self.assertIn("струм проти струму", lessons)
-        self.assertIn("напруга проти діапазону", lessons)
-        self.assertIn("протокол проти протоколу", lessons)
+        lessons = (
+            project / "\u0423\u0440\u043e\u043a\u0438 \u0434\u043b\u044f \u0441\u043a\u0456\u043b\u0430.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "\u041e\u0434\u043d\u0430 \u0431\u0430\u0442\u0430\u0440\u0435\u044f SE-F5 Pro-C "
+            "\u0432\u0456\u0434\u0434\u0430\u0454 100 \u0410",
+            lessons,
+        )
+        self.assertIn(
+            "\u0406\u043d\u0432\u0435\u0440\u0442\u043e\u0440\u0443 Deye 6K "
+            "\u0442\u0440\u0435\u0431\u0430 135 \u0410",
+            lessons,
+        )
+        self.assertIn(
+            "\u0441\u0442\u0440\u0443\u043c \u043f\u0440\u043e\u0442\u0438 "
+            "\u0441\u0442\u0440\u0443\u043c\u0443",
+            lessons,
+        )
+        self.assertIn(
+            "\u043d\u0430\u043f\u0440\u0443\u0433\u0430 \u043f\u0440\u043e\u0442\u0438 "
+            "\u0434\u0456\u0430\u043f\u0430\u0437\u043e\u043d\u0443",
+            lessons,
+        )
+        self.assertIn(
+            "\u043f\u0440\u043e\u0442\u043e\u043a\u043e\u043b \u043f\u0440\u043e\u0442\u0438 "
+            "\u043f\u0440\u043e\u0442\u043e\u043a\u043e\u043b\u0443",
+            lessons,
+        )
 
         given = kit_payload(battery_current=100, inverter_current=135)
         resolved = kit_payload(battery_current=150, inverter_current=135)

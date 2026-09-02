@@ -400,10 +400,11 @@ class SourceStrengthScoringAcceptance(unittest.TestCase):
     def test_victron_score_cannot_borrow_another_sku_row_on_real_evidence(self) -> None:
         project = real_third_project_path()
         assert project is not None
-        audit = project / "60 — Аудит.md"
+        audit = project / "60 \u2014 \u0410\u0443\u0434\u0438\u0442.md"
         content = audit.read_text(encoding="utf-8")
         self.assertIn(
-            "| Холостий хід Victron 48/8000 | 29 Вт (це рядок 48/3000) |",
+            "| \u0425\u043e\u043b\u043e\u0441\u0442\u0438\u0439 \u0445\u0456\u0434 Victron 48/8000 | "
+            "29 \u0412\u0442 (\u0446\u0435 \u0440\u044f\u0434\u043e\u043a 48/3000) |",
             content,
         )
 

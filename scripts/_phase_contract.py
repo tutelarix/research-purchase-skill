@@ -170,6 +170,7 @@ PHASE_SECTION_OWNERS = {
         "user-market-overview": ("category-profile-view",),
         "decision-contract": (
             "category-fact-profile", "category-fact-parts", "category-fact-vocabulary",
+            "evidence-contract",
         ),
         "inventory": (
             "category-profile-completion", "current-prices", "delivered-cost-gaps",
@@ -266,6 +267,7 @@ OPTIONAL_PHASE_SECTIONS = frozenset(
     # project sealed before this round has none of them.
     {
         "category-fact-parts", "category-fact-vocabulary", "criterion-level-scale",
+        "evidence-contract",
         "rejection-log", "profile-draft-review", "finalist-count-choice",
         "list-assembly-rule", "kit-compatibility", "final-list",
         # R14: F1's budget, which E0's decision-contract tuple owns.
