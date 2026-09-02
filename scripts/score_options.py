@@ -28,6 +28,11 @@ try:
         annotate_finalist_stability,
         feasible_utility_interval,
     )
+    from _evidence_contract import (
+        EVIDENCE_POLICIES,
+        resolve_evidence,
+        validate_evidence_contract,
+    )
 except ModuleNotFoundError:  # Support `python -m scripts.score_options`.
     from ._coverage_rules import (
         parse_availability_checks,
@@ -45,20 +50,17 @@ except ModuleNotFoundError:  # Support `python -m scripts.score_options`.
         annotate_finalist_stability,
         feasible_utility_interval,
     )
+    from ._evidence_contract import (
+        EVIDENCE_POLICIES,
+        resolve_evidence,
+        validate_evidence_contract,
+    )
 
 
 UNCERTAIN_STATUSES = {"unknown", "conflicting"}
 KNOWN_STATUSES = {"known", "verified"}
 UNKNOWN_FACT_SENTINELS = {"", "?", "unknown", "conflicting", "tbd", "n/a", "na"}
 UNCERTAINTY_MODES = {"analogy-penalty", "interval"}
-EVIDENCE_POLICIES = {"fact", "experience"}
-EVIDENCE_STATUSES = {
-    "verified-primary", "corroborated", "anecdotal", "conflicting", "unknown",
-}
-FACT_RESOLVED_EVIDENCE = {"verified-primary", "corroborated"}
-EXPERIENCE_RESOLVED_EVIDENCE = {
-    "verified-primary", "corroborated", "anecdotal",
-}
 CONSTRAINT_KINDS = {"product", "non-functional", "availability", "price"}
 PRICE_CONDITIONS = {"new", "used", "delivered"}
 DECISION_ID_PATTERN = re.compile(r"^D-\d{3,}$")
@@ -225,75 +227,15 @@ def evidence_adjusted_value(
     criterion_id: str,
     *,
     project_aware: bool,
+    option_identity: Any = None,
+    strict: bool = False,
 ) -> tuple[Any, dict[str, Any] | None]:
-    """Return the value the scorer may resolve and any visible evidence gap.
-
-    A factual claim from a seller or owner remains useful as a lead, but it is
-    not the same observation as an exact-model primary specification.  It is
-    therefore scored through the existing unknown path rather than discarded
-    or rewarded as a certain high number.  Experience criteria keep anecdotal
-    evidence because their approved subject is experience itself.
-    """
-    policy = criterion.get("evidence_policy")
-    if policy is None:
-        if isinstance(value, dict) and (
-            "evidence_status" in value or "evidence_source" in value
-        ):
-            raise ValueError(
-                f"Criterion {criterion_id}: a value carrying evidence metadata "
-                "requires evidence_policy"
-            )
-        return value, None
-    if policy not in EVIDENCE_POLICIES:
-        raise ValueError(
-            f"Criterion {criterion_id}: evidence_policy must be one of "
-            + ", ".join(sorted(EVIDENCE_POLICIES))
-        )
-    if value is None:
-        return value, None
-    if not isinstance(value, dict):
-        context = "Project-aware scoring" if project_aware else f"Criterion {criterion_id}"
-        raise ValueError(
-            f"{context}: values governed by evidence_policy must be objects "
-            "carrying evidence_status and evidence_source"
-        )
-
-    raw_status = value.get("evidence_status")
-    evidence_status = str(raw_status or "").strip().lower()
-    if evidence_status not in EVIDENCE_STATUSES:
-        raise ValueError(
-            f"Criterion {criterion_id}: evidence_status must be one of "
-            + ", ".join(sorted(EVIDENCE_STATUSES))
-        )
-    evidence_source = str(value.get("evidence_source") or "").strip()
-    if not evidence_source:
-        raise ValueError(
-            f"Criterion {criterion_id}: evidence_source must name the source or bounded search"
-        )
-
-    resolved = (
-        FACT_RESOLVED_EVIDENCE if policy == "fact" else EXPERIENCE_RESOLVED_EVIDENCE
+    """Keep the scorer's public pair while delegating evidence semantics."""
+    criterion_with_id = dict(criterion)
+    criterion_with_id["id"] = criterion_id
+    return resolve_evidence(
+        value, criterion_with_id, option_identity, strict,
     )
-    if evidence_status in resolved:
-        return value, None
-
-    adjusted = {
-        key: item
-        for key, item in value.items()
-        if key not in {"utility", "utility_low", "utility_high", "low", "high"}
-    }
-    adjusted["status"] = "conflicting" if evidence_status == "conflicting" else "unknown"
-    gap: dict[str, Any] = {
-        "criterion": criterion_id,
-        "evidence_policy": policy,
-        "evidence_status": evidence_status,
-        "evidence_source": evidence_source,
-    }
-    for key in ("utility", "utility_low", "utility_high", "low", "high"):
-        if key in value:
-            gap[f"claimed_{key}"] = value[key]
-    gap["treatment"] = "unknown"
-    return adjusted, gap
 
 
 def unresolved_scoring_value(value: Any) -> bool:
@@ -1537,6 +1479,9 @@ def main() -> int:
         fact_contract_rows = project_fact_contract(args.project) if args.project else None
         threshold_bases = project_threshold_bases(args.project) if args.project else None
         criterion_map, weights, raw_weights, raw_weight_total = prepare_criteria(payload)
+        strict_evidence = validate_evidence_contract(
+            payload.get("evidence_contract_version"), criterion_map.values()
+        )
         constraints = validate_constraints(
             payload,
             project_aware=bool(args.project),
@@ -1649,6 +1594,8 @@ def main() -> int:
                     criterion,
                     criterion_id,
                     project_aware=bool(args.project),
+                    option_identity=option.get("identity"),
+                    strict=strict_evidence,
                 )
                 if evidence_gap is not None:
                     evidence_gaps.append(evidence_gap)
@@ -1883,6 +1830,8 @@ def main() -> int:
         "weight_variation": args.weight_variation,
         "materiality_0_100": args.materiality,
         "display_materiality_0_10": args.materiality / 10.0,
+        "evidence_contract_version": payload.get("evidence_contract_version"),
+        "legacy_evidence_provenance_unmeasured": not strict_evidence,
         "finalist_count": payload.get("finalist_count"),
         "uncertainty_handling": uncertainty_handling,
         # A charge levied on classes nobody approved is still a charge. The

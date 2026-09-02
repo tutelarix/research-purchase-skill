@@ -2,10 +2,12 @@
 <!-- research-purchase:audience=agent -->
 # {{PROJECT_NAME}} — canonical facts and sources
 
-| Model/SKU | Field | Value | Unit | Evidence status | Source | Short evidence | Surface/location | Verified | Note/conflict |
-|---|---|---|---|---|---|---|---|---|---|
+| Model | Generation | Exact SKU | Field | Value | Unit | Evidence status | Source type | Source | Checked | Revision | Exact location | Conditions: key=value | Conflicts and dispositions | Short evidence | Note |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 
 Statuses: `verified-primary`, `corroborated`, `anecdotal`, `conflicting`, `unknown`.
+Source types: `manufacturer-datasheet`, `manufacturer-manual`, `manufacturer-page`, `independent-test`, `seller-card`, `owner-report`, `bounded-search`.
+A competing claim closes only with disposition `resolved`, plus its reason and source. Otherwise the scored fact remains `conflicting`.
 
 <!-- research-purchase:section=category-facts -->
 ## Category profile facts for target candidates

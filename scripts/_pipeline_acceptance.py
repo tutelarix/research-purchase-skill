@@ -1448,7 +1448,7 @@ MEASURED_CHECKS: tuple[MeasuredCheck, ...] = (
         requires="third-project",
     ),
     MeasuredCheck(
-        check="a weak factual source cannot earn a resolved score",
+        check="a factual score is bound to exact evidence provenance",
         module="test_source_strength_scoring_acceptance",
         real_project_required=True,
         requires="third-project",

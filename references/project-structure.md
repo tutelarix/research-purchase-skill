@@ -165,7 +165,7 @@ Checks measured through the pipeline:
 - `the scope the buyer approved is the scope every route receives` — `test_p0_agent_brief_contract_acceptance` (real project; needs `route-reports`)
 - `an ordered physical tuple never becomes one numeric axis` — `test_dimension_semantics_acceptance` (real project)
 - `a kit recommendation requires resolved pairwise compatibility` — `test_component_compatibility_acceptance` (real third project)
-- `a weak factual source cannot earn a resolved score` — `test_source_strength_scoring_acceptance` (real third project)
+- `a factual score is bound to exact evidence provenance` — `test_source_strength_scoring_acceptance` (two real third-project defects)
 - `a finalist rank rests only on sufficiently resolved criteria` — `test_finalist_readiness_scoring_acceptance` (real third project)
 - `a catalogue claim stands on the maker's own surface` — `test_r17_collection_gaps_acceptance` (real project; needs `motorcycle-project`)
 - `an absence names a channel somebody opened` — `test_r17_collection_gaps_acceptance` (real project; needs `motorcycle-project`)

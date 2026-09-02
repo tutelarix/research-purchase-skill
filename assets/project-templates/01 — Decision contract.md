@@ -193,6 +193,16 @@ In `quick`, this is the canonical home for simple weights and anchors; delete th
 - Criterion-classification basis ID (`H-###` provisional or `D-###` confirmed):
 - Penalties on 0–100: required 5 / important 2.5 / user-approved alternative
 
+<!-- research-purchase:section=evidence-contract -->
+## Scoring evidence contract
+
+- Evidence contract version: 2
+
+Declare requirements per factual criterion. Conditions are category-specific keys: for example, cycle-life may need temperature and end-of-life, while a price criterion needs its own market/condition fields. Experience criteria use `experience` and do not borrow factual provenance requirements.
+
+| Criterion ID | Evidence policy: fact / experience | Identity scope: exact-sku / generation / family | Accepted source types | Required condition keys | Require revision: yes / no | Require exact location: yes / no |
+|---|---|---|---|---|---|---|
+
 ## Evidence and coverage rules
 
 - Coverage scope:
