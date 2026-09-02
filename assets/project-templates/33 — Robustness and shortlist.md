@@ -25,8 +25,8 @@ Only the user can approve skipping numerical scoring after seeing a profile-base
 
 - Base `weight_matrix_id`:
 
-| Rank | Finalist rank | Model/SKU | Product class | Price | Currency | Delivered cost | Price utility 0–10 | Base score before uncertainty penalty | Penalty | Base score low | Base score mid | Base score high | Unresolved weight | Needs confirmation | Weight-rank range | Interval-rank range | Finalist readiness | Status |
-|---:|---:|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|---|
+| Rank | Finalist rank | Model/SKU | Product class | Price | Currency | Delivered cost | Price utility 0–10 | Base score before uncertainty penalty | Penalty | Base score low | Base score mid | Base score high | Unresolved weight (diagnostic) | Decision interval | Decisive unresolved criteria | Needs confirmation | Weight-rank range | Finalist membership | Finalist rank range | Finalist order stable | Status |
+|---:|---:|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|---|---|---|---|
 
 Sensitivity scenarios use a `scenario_id` and a separate score column or section; never merge different matrix IDs into one base ranking.
 
@@ -116,7 +116,7 @@ Compatibility belongs to the complete kit, not to the individual component score
 <!-- research-purchase:section=final-list -->
 ## Final list for deep research
 
-- Assemble a score-based list from `finalist_rank`; `needs_targeted_research` stays visible but unranked until its blocking criterion is resolved.
+- Assemble a score-based list from `finalist_membership=certain`. Use `finalist_rank` only when order is stable; `possible` stays visible with its rank range and decisive research rather than being silently cut.
 - Default shortlist size: 8–10.
 - Keep at least one representative of every relevant profile; expand beyond 10 when required.
 - State the Product class for every profile and surface any multi-class leader group.

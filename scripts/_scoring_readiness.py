@@ -180,6 +180,61 @@ def validate_kit_compatibility(shortlist: str, decision_log: str) -> dict[str, A
     }
 
 
+def validate_finalist_count_alignment(shortlist: str) -> dict[str, Any]:
+    """The buyer's one selected count is the size the list rule spends."""
+    issues: list[str] = []
+    count_header, count_rows = parse_markdown_table_with_header_after_marker(
+        shortlist, "finalist-count-choice"
+    )
+    rule_header, rule_rows = parse_markdown_table_with_header_after_marker(
+        shortlist, "list-assembly-rule"
+    )
+    live_counts = [
+        row for row in count_rows
+        if len(row) == len(count_header) and row and row[0].strip()
+    ]
+    live_rules = [
+        row for row in rule_rows
+        if len(row) == len(rule_header) and row and row[0].strip()
+    ]
+    selected = [
+        row for row in live_counts
+        if len(row) >= 4 and row[3].strip().casefold() == "yes"
+    ]
+    if not live_counts and not live_rules:
+        return {
+            "valid": True,
+            "issues": [],
+            "warnings": [],
+            "details": {
+                "selected_finalist_count": None,
+                "list_rule_size": None,
+            },
+        }
+    if len(selected) != 1:
+        issues.append("finalist-count-selection-invalid")
+    if len(live_rules) != 1:
+        issues.append("finalist-list-rule-row-invalid")
+    selected_size = selected[0][0].strip() if len(selected) == 1 else None
+    rule_size = live_rules[0][1].strip() if len(live_rules) == 1 else None
+    if selected_size is not None and rule_size is not None:
+        if not selected_size.isdigit() or not rule_size.isdigit():
+            issues.append("finalist-count-or-list-rule-size-invalid")
+        elif int(selected_size) != int(rule_size):
+            issues.append(
+                f"finalist-count-does-not-match-list-rule:{selected_size}:{rule_size}"
+            )
+    return {
+        "valid": not issues,
+        "issues": issues,
+        "warnings": [],
+        "details": {
+            "selected_finalist_count": selected_size,
+            "list_rule_size": rule_size,
+        },
+    }
+
+
 def validate_scoring_readiness(
     preferences: str, shortlist: str, decision_log: str, profile: str,
     decision_contract: str = "",
@@ -249,17 +304,20 @@ def validate_scoring_readiness(
         shortlist, claimed
     )
     compatibility = validate_kit_compatibility(shortlist, decision_log)
+    count_alignment = validate_finalist_count_alignment(shortlist)
     issues.extend(shape_issues)
     issues.extend(provenance_issues)
     issues.extend(cost_issues)
     issues.extend(contradiction_issues)
     issues.extend(rejection_issues)
     issues.extend(compatibility["issues"])
+    issues.extend(count_alignment["issues"])
     warnings.extend(shape_warnings)
     warnings.extend(provenance_warnings)
     warnings.extend(contradiction_warnings)
     warnings.extend(rejection_warnings)
     warnings.extend(compatibility["warnings"])
+    warnings.extend(count_alignment["warnings"])
 
     return {
         "valid": not issues,
@@ -276,5 +334,6 @@ def validate_scoring_readiness(
             **contradiction_details,
             **rejection_details,
             **compatibility["details"],
+            **count_alignment["details"],
         },
     }

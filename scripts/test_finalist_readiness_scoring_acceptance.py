@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A score resting on a high-weight unknown is not a finalist ranking."""
+"""Finalist claims depend on decision-impact intervals, not weight thresholds."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from _pipeline_acceptance import (
     pipeline_measurement,
     real_third_project_path,
 )
+from _scoring_readiness import validate_finalist_count_alignment
 from test_package8b_acceptance import json_output, run_script
 
 
@@ -19,6 +20,7 @@ SCORER = "score_options.py"
 
 def scoring_payload() -> dict[str, object]:
     return {
+        "finalist_count": 1,
         "criteria": [
             {
                 "id": "reviews",
@@ -85,11 +87,120 @@ def scoring_payload() -> dict[str, object]:
     }
 
 
+def payload_with_unknown_weights(
+    weights: list[float], *, finalist_count: int,
+) -> dict[str, object]:
+    resolved_weight = 1.0 - sum(weights)
+    criteria = [
+        {
+            "id": f"unknown-{index}",
+            "weight": weight,
+            "shape": "linear",
+            "value_points": [[0, 0], [100, 100]],
+            "unknown_utility": [100, 100],
+        }
+        for index, weight in enumerate(weights, start=1)
+    ]
+    criteria.append(
+        {
+            "id": "resolved",
+            "weight": resolved_weight,
+            "shape": "linear",
+            "value_points": [[0, 0], [100, 100]],
+        }
+    )
+    return {
+        "finalist_count": finalist_count,
+        "criteria": criteria,
+        "options": [
+            {
+                "id": "uncertain-leader",
+                "values": {
+                    **{
+                        f"unknown-{index}": None
+                        for index in range(1, len(weights) + 1)
+                    },
+                    "resolved": 100,
+                },
+            },
+            {
+                "id": "resolved-competitor",
+                "values": {
+                    **{
+                        f"unknown-{index}": 70
+                        for index in range(1, len(weights) + 1)
+                    },
+                    "resolved": 70,
+                },
+            },
+        ],
+        "uncertainty_handling": {"mode": "interval"},
+    }
+
+
+def dominant_leader_payload(
+    *, unknown_weight: float, finalist_count: int,
+) -> dict[str, object]:
+    return {
+        "finalist_count": finalist_count,
+        "criteria": [
+            {
+                "id": "unknown",
+                "weight": unknown_weight,
+                "shape": "linear",
+                "value_points": [[0, 0], [100, 100]],
+                "unknown_utility": [100, 100],
+            },
+            {
+                "id": "resolved",
+                "weight": 1.0 - unknown_weight,
+                "shape": "linear",
+                "value_points": [[0, 0], [100, 100]],
+            },
+        ],
+        "options": [
+            {
+                "id": "dominant-leader",
+                "values": {"unknown": None, "resolved": 100},
+            },
+            {
+                "id": "resolved-competitor",
+                "values": {"unknown": 50, "resolved": 50},
+            },
+        ],
+        "uncertainty_handling": {"mode": "interval"},
+    }
+
+
+def fully_resolved_payload(*, finalist_count: int | None = 1) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "criteria": [
+            {
+                "id": "fit",
+                "weight": 1.0,
+                "shape": "linear",
+                "value_points": [[0, 0], [100, 100]],
+            }
+        ],
+        "options": [
+            {"id": "leader", "values": {"fit": 90}},
+            {"id": "runner-up", "values": {"fit": 70}},
+        ],
+    }
+    if finalist_count is not None:
+        payload["finalist_count"] = finalist_count
+    return payload
+
+
 def score(payload: dict[str, object]) -> dict[str, object]:
     result = run_script(SCORER, "-", stdin=payload)
     if result.returncode != 0:
         raise AssertionError(result.stderr)
     return json_output(result)
+
+
+def option(report: dict[str, object], option_id: str) -> dict[str, object]:
+    return next(item for item in report["results"] if item["id"] == option_id)
 
 
 class FinalistReadinessScoringAcceptance(unittest.TestCase):
@@ -99,30 +210,26 @@ class FinalistReadinessScoringAcceptance(unittest.TestCase):
 
         self.assertEqual(set(rows), {"half-imputed", "fully-researched"})
         self.assertEqual(rows["half-imputed"]["rank"], 1)
-        self.assertEqual(rows["half-imputed"].get("finalist_rank"), None)
+        self.assertIsNone(rows["half-imputed"]["finalist_rank"])
+        self.assertEqual(rows["half-imputed"]["finalist_membership"], "possible")
+        self.assertEqual(rows["half-imputed"]["finalist_rank_range"], [1, 2])
         self.assertEqual(
-            rows["half-imputed"].get("finalist_readiness"),
+            rows["half-imputed"]["finalist_readiness"],
             "needs-targeted-research",
         )
-        self.assertAlmostEqual(
-            rows["half-imputed"].get("unresolved_weight_total", 0), 0.517
-        )
+        self.assertAlmostEqual(rows["half-imputed"]["unresolved_weight_total"], 0.517)
         self.assertEqual(
-            [item["criterion"] for item in rows["half-imputed"].get(
-                "blocking_unknown_criteria", []
-            )],
+            rows["half-imputed"]["decisive_unresolved_criteria"],
             ["reviews", "risk"],
         )
         self.assertEqual(
-            report["result_groups"].get("finalist_ready"),
-            ["fully-researched"],
-        )
-        self.assertEqual(
-            report["result_groups"].get("needs_targeted_research"),
+            report["result_groups"]["needs_targeted_research"],
             ["half-imputed"],
         )
+        self.assertEqual(report["options_with_unstable_finalist_membership"], 2)
+        self.assertEqual(report["options_with_decisive_unresolved_membership"], 1)
 
-    def test_resolving_the_blocking_unknowns_restores_finalist_rank(self) -> None:
+    def test_resolving_the_decisive_unknowns_restores_finalist_rank(self) -> None:
         payload = scoring_payload()
         values = payload["options"][0]["values"]
         values["reviews"] = {
@@ -137,36 +244,57 @@ class FinalistReadinessScoringAcceptance(unittest.TestCase):
         }
 
         report = score(payload)
-        rows = {item["id"]: item for item in report["results"]}
+        row = option(report, "half-imputed")
+
+        self.assertEqual(report["result_groups"]["finalist_ready"], ["half-imputed"])
+        self.assertEqual(report["result_groups"]["needs_targeted_research"], [])
+        self.assertEqual(row["finalist_membership"], "certain")
+        self.assertEqual(row["finalist_rank_range"], [1, 1])
+        self.assertEqual(row["finalist_rank"], 1)
+        self.assertEqual(row["finalist_readiness"], "ready")
+
+    def test_three_eighteen_percent_unknowns_jointly_destabilize_membership(self) -> None:
+        report = score(
+            payload_with_unknown_weights([0.18, 0.18, 0.18], finalist_count=1)
+        )
+        row = option(report, "uncertain-leader")
+
+        self.assertAlmostEqual(row["unresolved_weight_total"], 0.54)
+        self.assertEqual(row["finalist_membership"], "possible")
+        self.assertIsNone(row["finalist_rank"])
+
+    def test_one_twenty_five_percent_unknown_can_be_decision_stable(self) -> None:
+        report = score(
+            dominant_leader_payload(unknown_weight=0.25, finalist_count=1)
+        )
+        row = option(report, "dominant-leader")
+
+        self.assertEqual(row["finalist_membership"], "certain")
+        self.assertEqual(row["finalist_rank_range"], [1, 1])
+        self.assertEqual(row["finalist_rank"], 1)
+
+    def test_no_finalist_count_means_no_definitive_finalist_claim(self) -> None:
+        report = score(fully_resolved_payload(finalist_count=None))
 
         self.assertEqual(
-            report["result_groups"].get("finalist_ready"),
-            ["half-imputed", "fully-researched"],
+            report["result_groups"]["finalist_choice_required"],
+            ["leader", "runner-up"],
         )
-        self.assertEqual(
-            report["result_groups"].get("needs_targeted_research"), []
+        self.assertTrue(
+            all(item["finalist_rank"] is None for item in report["results"])
         )
-        self.assertEqual(rows["half-imputed"].get("finalist_rank"), 1)
-        self.assertEqual(rows["half-imputed"].get("finalist_readiness"), "ready")
 
-    def test_an_unknown_weighted_at_exactly_twenty_percent_does_not_block(self) -> None:
-        payload = scoring_payload()
-        payload["criteria"][0]["weight"] = 0.2
-        payload["criteria"][1]["weight"] = 0.0
-        payload["criteria"][2]["weight"] = 0.8
-        payload["options"][0]["values"]["risk"] = {
-            "utility": 40,
-            "evidence_status": "anecdotal",
-            "evidence_source": "bounded owner issue search",
-        }
+    def test_certain_membership_can_still_have_unstable_order(self) -> None:
+        payload = dominant_leader_payload(unknown_weight=0.25, finalist_count=2)
+        payload["options"][1]["values"] = {"unknown": 80, "resolved": 80}
 
         report = score(payload)
-        row = next(item for item in report["results"] if item["id"] == "half-imputed")
+        row = option(report, "dominant-leader")
 
-        self.assertAlmostEqual(row.get("unresolved_weight_total", 0), 0.2)
-        self.assertEqual(row.get("blocking_unknown_criteria"), [])
-        self.assertEqual(row.get("finalist_readiness"), "ready")
-        self.assertIsNotNone(row.get("finalist_rank"))
+        self.assertEqual(row["finalist_membership"], "certain")
+        self.assertEqual(row["finalist_rank_range"], [1, 2])
+        self.assertFalse(row["finalist_order_stable"])
+        self.assertIsNone(row["finalist_rank"])
 
     @unittest.skipUnless(
         real_third_project_path(),
@@ -208,10 +336,42 @@ class FinalistReadinessScoringAcceptance(unittest.TestCase):
                 "criterion, weight, utility and competing option stays fixed"
             ),
             rows_seen=("results",),
-            rows_fired_on=("options_needing_targeted_research",),
+            rows_fired_on=("options_with_unstable_finalist_membership",),
         )
-        self.assertEqual(record["rows_fired_on"], 1)
+        self.assertEqual(record["rows_fired_on"], 2)
         self.assertEqual(record["rows_fired_on_mutated"], 0)
+
+
+class FinalistCountAlignmentAcceptance(unittest.TestCase):
+    def shortlist(self, *, selected_size: int, rule_size: int) -> str:
+        return f"""<!-- research-purchase:section=finalist-count-choice -->
+| Size | Sources per finalist | Hours | Selected | Decision ID |
+|---:|---:|---:|---|---|
+| 1 | 5 | 1 | no | D-040 |
+| {selected_size} | 5 | 2 | yes | D-041 |
+<!-- research-purchase:section=list-assembly-rule -->
+| Rule | Size | Named before spending | Decision ID |
+|---|---:|---|---|
+| score | {rule_size} | yes | D-041 |
+<!-- research-purchase:section=final-list -->
+| Model/SKU | Composition | Profile | Role | Why retained | Deep check needed | User approved |
+|---|---|---|---|---|---|---|
+| model-a | single | balanced | primary | fit | none | yes |
+"""
+
+    def test_selected_finalist_count_must_match_the_list_rule(self) -> None:
+        report = validate_finalist_count_alignment(
+            self.shortlist(selected_size=2, rule_size=1)
+        )
+
+        self.assertIn("finalist-count-does-not-match-list-rule:2:1", report["issues"])
+
+    def test_matching_selected_count_and_rule_is_valid(self) -> None:
+        report = validate_finalist_count_alignment(
+            self.shortlist(selected_size=1, rule_size=1)
+        )
+
+        self.assertTrue(report["valid"], report["issues"])
 
 
 if __name__ == "__main__":

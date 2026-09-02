@@ -191,7 +191,9 @@ After discovery, show the complete inventory and recommend a narrowed-list size/
 
 Show the profile table before asking how many finalists deserve deep research. **How many is his question, asked with its price:** what 5, 10 and 15 each cost in sources per finalist and in hours. Record the options and his choice in `finalist-count-choice`. The user chooses the final-list size/range and composition. If the requested number is smaller than the number of relevant profiles or splits an equivalent group, expose what would be lost and request an explicit decision.
 
-Use `finalist_rank`, not the provisional comparison `rank`, to assemble a score-based finalist list. If any unresolved criterion carries more than 20% of normalized weight, the scorer keeps the option in `results` and places it in `needs_targeted_research` with its unresolved total and blocking criteria, but gives it no `finalist_rank`. Researching those facts moves it back automatically; declining that research leaves it visible and selectable by an explicit user/profile rule, not as a score-proven finalist. Exactly 20% does not trigger the rule.
+The scoring input carries the finalist count the buyer selected. `rank` remains a provisional comparison; definitive selection uses a separate feasible decision interval. A resolved criterion contributes its ordinary utility interval. An unresolved criterion contributes the full utility range of its value function unless its evidence supplies a narrower justified `feasible_utility: [low, high]`. Temporary imputation and uncertainty penalties never pretend to narrow that future resolved outcome.
+
+For every eligible, compatibility-ready option, report `finalist_membership` as `certain`, `possible`, `outside`, or `choice-required`, plus `finalist_rank_range` and whether order is stable within materiality. Assemble a score-based list from certain membership. Use `finalist_rank` only when both membership and order are stable. A possible member stays visible with the decisive unresolved criteria; research those facts or make a named non-score selection. Unresolved weight remains a useful diagnostic, never a universal blocking threshold. Without `finalist_count`, the scorer asks for that choice and emits no definitive finalist rank.
 
 **Name the rule that assembles the list before the research budget is spent.** Record it in `list-assembly-rule` as `score`, `profile`, `user-request` or `mixed`, with the decision ID and `named before spending: yes`. A list assembled by anything other than `score` is **not numbered consecutively**, because consecutive numbers read as a ranking. Ten models picked by profile and presented as "the ten already checked" is how a tent at real place 14 was replaced by a lower-scoring model without anybody noticing. The same applies to the research budget itself: when a vague instruction becomes a concrete split, show the split before spending it.
 
@@ -239,6 +241,7 @@ Minimal documented shape:
 
 ```json
 {
+  "finalist_count": 5,
   "criteria": [
     {
       "id": "price",

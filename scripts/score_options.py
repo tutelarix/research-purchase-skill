@@ -24,6 +24,10 @@ try:
         shape_contradicted_by_curve, threshold_is_confirmed,
     )
     from _compatibility_contract import evaluate_compatibility_contract
+    from _finalist_stability import (
+        annotate_finalist_stability,
+        feasible_utility_interval,
+    )
 except ModuleNotFoundError:  # Support `python -m scripts.score_options`.
     from ._coverage_rules import (
         parse_availability_checks,
@@ -37,6 +41,10 @@ except ModuleNotFoundError:  # Support `python -m scripts.score_options`.
         shape_contradicted_by_curve, threshold_is_confirmed,
     )
     from ._compatibility_contract import evaluate_compatibility_contract
+    from ._finalist_stability import (
+        annotate_finalist_stability,
+        feasible_utility_interval,
+    )
 
 
 UNCERTAIN_STATUSES = {"unknown", "conflicting"}
@@ -51,7 +59,6 @@ FACT_RESOLVED_EVIDENCE = {"verified-primary", "corroborated"}
 EXPERIENCE_RESOLVED_EVIDENCE = {
     "verified-primary", "corroborated", "anecdotal",
 }
-FINALIST_UNRESOLVED_WEIGHT_LIMIT = 0.20
 CONSTRAINT_KINDS = {"product", "non-functional", "availability", "price"}
 PRICE_CONDITIONS = {"new", "used", "delivered"}
 DECISION_ID_PATTERN = re.compile(r"^D-\d{3,}$")
@@ -1600,6 +1607,8 @@ def main() -> int:
             else:
                 channel_readiness = "pending-verification"
             utilities: dict[str, tuple[float, float]] = {}
+            decision_utilities: dict[str, tuple[float, float]] = {}
+            decision_uncertainty: list[dict[str, Any]] = []
             out_of_range: list[dict[str, Any]] = []
             unknown_criteria: list[dict[str, Any]] = []
             unresolved_criteria: list[dict[str, Any]] = []
@@ -1630,6 +1639,7 @@ def main() -> int:
             for criterion_id, criterion in criterion_map.items():
                 if criterion_id in scored_zero:
                     utilities[criterion_id] = (0.0, 0.0)
+                    decision_utilities[criterion_id] = (0.0, 0.0)
                     zeroed_criteria.append(
                         {"criterion": criterion_id, "by_constraint": scored_zero[criterion_id]}
                     )
@@ -1675,6 +1685,20 @@ def main() -> int:
                     value, criterion, criterion_id
                 )
                 utilities[criterion_id] = (low, high)
+                feasible = feasible_utility_interval(value, criterion, criterion_id)
+                decision_utilities[criterion_id] = feasible or (low, high)
+                if feasible is not None:
+                    decision_uncertainty.append(
+                        {
+                            "criterion": criterion_id,
+                            "utility_interval": [feasible[0], feasible[1]],
+                            "score_width_contribution": (
+                                weights[criterion_id] * (feasible[1] - feasible[0])
+                            ),
+                            "action": criterion.get("unknown_action")
+                            or f"Verify criterion value: {criterion_id}",
+                        }
+                    )
                 if range_details:
                     out_of_range.append({"criterion": criterion_id, **range_details})
                 value_status = value.get("status") if isinstance(value, dict) else None
@@ -1698,6 +1722,9 @@ def main() -> int:
             score_low_before_penalty, score_mid_before_penalty, score_high_before_penalty = (
                 weighted_score(utilities, weights)
             )
+            decision_low, _decision_mid, decision_high = weighted_score(
+                decision_utilities, weights
+            )
             confirmations = coalesce_confirmations(confirmations + bare_penalties)
             uncertainty_penalty = sum(item["penalty"] for item in confirmations)
             low = max(0.0, score_low_before_penalty - uncertainty_penalty)
@@ -1706,11 +1733,6 @@ def main() -> int:
             unresolved_weight_total = sum(
                 item["weight"] for item in unresolved_criteria
             )
-            blocking_unknown_criteria = [
-                item
-                for item in unresolved_criteria
-                if item["weight"] > FINALIST_UNRESOLVED_WEIGHT_LIMIT + 1e-12
-            ]
             if status == "excluded":
                 finalist_readiness = "excluded"
             elif status == "uncertain":
@@ -1722,10 +1744,8 @@ def main() -> int:
                 and not compatibility["accepted_uncertainty_decision"]
             ):
                 finalist_readiness = "needs-compatibility-research"
-            elif blocking_unknown_criteria:
-                finalist_readiness = "needs-targeted-research"
             else:
-                finalist_readiness = "ready"
+                finalist_readiness = "ready-for-finalist-stability"
             results.append(
                 {
                     "id": option_id,
@@ -1750,7 +1770,6 @@ def main() -> int:
                     "evidence_gaps": evidence_gaps,
                     "unresolved_weight_total": unresolved_weight_total,
                     "display_unresolved_weight_percent": unresolved_weight_total * 100.0,
-                    "blocking_unknown_criteria": blocking_unknown_criteria,
                     "compatibility": compatibility,
                     "finalist_readiness": finalist_readiness,
                     "finalist_rank": None,
@@ -1781,16 +1800,17 @@ def main() -> int:
                     "out_of_range": out_of_range,
                     "_utilities": utilities,
                     "_uncertainty_penalty": uncertainty_penalty,
+                    "_decision_interval": [decision_low, decision_high],
+                    "_decision_uncertainty": decision_uncertainty,
                 }
             )
 
         scenarios = weight_scenarios(weights, args.weight_variation)
         ranked = rank_results(results, scenarios, args.materiality)
-        finalist_ready = [
-            item
-            for item in ranked["ordered"]
-            if item.get("finalist_readiness") == "ready"
-        ]
+        stability_groups = annotate_finalist_stability(
+            ranked["ordered"], payload.get("finalist_count"), args.materiality
+        )
+        ranked["groups"].update(stability_groups)
         needs_targeted_research = [
             item
             for item in ranked["ordered"]
@@ -1811,9 +1831,6 @@ def main() -> int:
             for item in ranked["ordered"]
             if item.get("finalist_readiness") == "needs-compatibility-research"
         ]
-        for finalist_rank, item in enumerate(finalist_ready, start=1):
-            item["finalist_rank"] = finalist_rank
-        ranked["groups"]["finalist_ready"] = [item["id"] for item in finalist_ready]
         ranked["groups"]["needs_targeted_research"] = [
             item["id"] for item in needs_targeted_research
         ]
@@ -1866,10 +1883,7 @@ def main() -> int:
         "weight_variation": args.weight_variation,
         "materiality_0_100": args.materiality,
         "display_materiality_0_10": args.materiality / 10.0,
-        "finalist_unresolved_weight_limit": FINALIST_UNRESOLVED_WEIGHT_LIMIT,
-        "display_finalist_unresolved_weight_limit_percent": (
-            FINALIST_UNRESOLVED_WEIGHT_LIMIT * 100.0
-        ),
+        "finalist_count": payload.get("finalist_count"),
         "uncertainty_handling": uncertainty_handling,
         # A charge levied on classes nobody approved is still a charge. The
         # analogy path refuses that outright; the bare path cannot, because
@@ -1908,6 +1922,18 @@ def main() -> int:
             for item in ranked["ordered"]
             if item.get("finalist_readiness") == "needs-targeted-research"
         ),
+        "options_with_unstable_finalist_membership": len(
+            ranked["groups"]["finalist_membership_possible"]
+        ),
+        "options_with_decisive_unresolved_membership": sum(
+            1
+            for item in ranked["ordered"]
+            if item.get("finalist_membership") == "possible"
+            and item.get("decisive_unresolved_criteria")
+        ),
+        "options_with_unstable_finalist_order": len(
+            ranked["groups"]["finalist_order_unstable"]
+        ),
         "incompatible_kits": len(ranked["groups"]["incompatible_kits"]),
         "options_needing_compatibility_research": len(
             ranked["groups"]["needs_compatibility_research"]
@@ -1922,11 +1948,12 @@ def main() -> int:
         "sensitivity": ranked["sensitivity"],
         "results": [clean_result(item) for item in ranked["ordered"]],
         "interpretation": (
-            "Use finalist_rank only for finalist selection. An eligible option with one unresolved "
-            "criterion above the finalist unresolved-weight limit stays visible with a provisional "
-            "comparison rank but moves to needs_targeted_research until that value is resolved. Treat "
-            "pending-verification ranks as provisional, inspect both weight and interval rank ranges, "
-            "and treat practically_equal_groups as profiles rather than winners."
+            "Use finalist_membership to assemble the chosen finalist set and finalist_rank only when "
+            "the feasible decision interval makes both membership and order stable. Unresolved weight "
+            "is diagnostic, not a threshold: research the decisive criteria when feasible ranges cross "
+            "the chosen cutoff. If finalist_count is absent, choose it before claiming finalists. Keep "
+            "pending or compatibility-blocked options visible, and treat practically_equal_groups as "
+            "profiles rather than winners."
         ),
     }
     rendered = json.dumps(output, ensure_ascii=False, indent=2)
