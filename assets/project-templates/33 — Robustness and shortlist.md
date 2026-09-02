@@ -105,6 +105,14 @@ Named before the research budget is spent, not after the buyer notices a gap. Ru
 
 The same applies to the research budget itself: when a vague instruction becomes a concrete split, show the split before spending it.
 
+<!-- research-purchase:section=kit-compatibility -->
+## Kit compatibility
+
+Compatibility belongs to the complete kit, not to the individual component scores. `Compatible`, `Incompatible`, and `Unknown` contain the required check IDs. An incompatible kit stays visible and never enters the final list. An unknown kit needs either more research or a buyer decision accepting that named uncertainty.
+
+| Kit | Components | Required checks | Compatible | Incompatible | Unknown | Recommendation status | Accepted uncertainty decision |
+|---|---|---|---|---|---|---|---|
+
 <!-- research-purchase:section=final-list -->
 ## Final list for deep research
 
@@ -117,8 +125,8 @@ The same applies to the research budget itself: when a vague instruction becomes
 - Actual size:
 - Backup retained:
 
-| Model/SKU | Profile | Role | Why retained | Deep check needed | User approved |
-|---|---|---|---|---|---|
+| Model/SKU | Composition | Profile | Role | Why retained | Deep check needed | User approved |
+|---|---|---|---|---|---|---|
 
 - Final-list decision ID:
 - Accepted uncertainty/risk decision IDs:

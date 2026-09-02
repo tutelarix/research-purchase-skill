@@ -199,6 +199,14 @@ Use `finalist_rank`, not the provisional comparison `rank`, to assemble a score-
 
 For finalists, add a compact two-column `Premium | What it buys` table with no more than three data rows. Use the cheapest eligible finalist as the base. Premium is delivered-cost difference in the comparison currency; “What it buys” is the weighted utility difference after excluding the price criterion itself. A negative value is valid and visible.
 
+### Multi-component kit compatibility
+
+Score each component normally; compatibility is a separate property of the assembled kit. A kit option carries unique `component_ids`, an exact `component_identities` record for each ID, and a `compatibility_contract`. The contract names its category-specific `required_checks`; every check compares two component fields with one relation: `gte`, `lte`, `eq`, `range-contains`, `range-overlap`, or `set-overlap`. Both sides carry a value, matching non-empty unit, `evidence_status`, and `evidence_source`. Only `verified-primary` and `corroborated` resolve a compatibility value.
+
+The scorer returns `compatible` only when every required check is resolved and true, `incompatible` when any required check is false, and `unknown` when none is false but one is missing or unresolved. Approved-list and same-brand claims may be checks, but never replace the required current/range/protocol or other category-specific comparisons. Incompatible and unknown kits remain in `results` with unchanged component/kit scores; they receive no `finalist_rank`. The buyer may accept a named unknown through `accepted_compatibility_uncertainty_decision: D-###`; that never changes its compatibility status to `compatible` and can never override a false check.
+
+Copy the scorer's check IDs into the shortlist's `kit-compatibility` table. Every final-list row declares `Composition` as `single` or `kit`. A final kit needs either recommendation status `compatible`, or `accepted-uncertainty` with a real decision-log ID. `validate_project.py --gate narrowing-review` refuses a missing row, an incompatible kit, or an unknown kit without that decision. Older final-list tables without `Composition` stay readable with an explicit legacy warning.
+
 ## Script contracts
 
 Run AHP from a file or stdin:

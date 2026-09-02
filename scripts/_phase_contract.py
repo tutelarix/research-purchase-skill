@@ -25,7 +25,7 @@ try:
         validate_decision_supersession, validate_hard_constraint_provenance,
         validate_reopen_disclosure,
     )
-    from _scoring_readiness import validate_scoring_readiness
+    from _scoring_readiness import validate_kit_compatibility, validate_scoring_readiness
 except ModuleNotFoundError:
     from ._agent_brief_contract import validate_agent_brief_contract
     from ._category_profile import category_table_contents, validate_category_profile
@@ -45,7 +45,7 @@ except ModuleNotFoundError:
         validate_decision_supersession, validate_hard_constraint_provenance,
         validate_reopen_disclosure,
     )
-    from ._scoring_readiness import validate_scoring_readiness
+    from ._scoring_readiness import validate_kit_compatibility, validate_scoring_readiness
 
 
 PHASES = (
@@ -190,7 +190,7 @@ PHASE_SECTION_OWNERS = {
         "decision-log": ("narrowing-rounds",),
         "shortlist": (
             "profile-draft-review", "finalist-count-choice", "list-assembly-rule",
-            "final-list",
+            "kit-compatibility", "final-list",
         ),
         "user-shortlist": ("narrowing-view",),
     },
@@ -267,7 +267,7 @@ OPTIONAL_PHASE_SECTIONS = frozenset(
     {
         "category-fact-parts", "category-fact-vocabulary", "criterion-level-scale",
         "rejection-log", "profile-draft-review", "finalist-count-choice",
-        "list-assembly-rule", "final-list",
+        "list-assembly-rule", "kit-compatibility", "final-list",
         # R14: F1's budget, which E0's decision-contract tuple owns.
         "research-budget",
         # R16 / E6, found by `test_every_optional_section_is_owned_by_some_phase`
@@ -932,7 +932,24 @@ def validate_phase_gate(files: dict[str, str], profile: str, agent_mode: str, ga
             "details": {**process.get("details", {}), "scoring_readiness": scoring["details"]},
         }
     if gate == "narrowing-review":
-        return validate_narrowing_review(files, one(files, "decision-log"))
+        narrowing = validate_narrowing_review(files, one(files, "decision-log"))
+        compatibility = validate_kit_compatibility(
+            one(files, "shortlist"), one(files, "decision-log")
+        )
+        return {
+            "valid": bool(narrowing["valid"]) and bool(compatibility["valid"]),
+            "issues": sorted(
+                set(narrowing.get("issues", [])) | set(compatibility.get("issues", []))
+            ),
+            "warnings": sorted(
+                set(narrowing.get("warnings", []))
+                | set(compatibility.get("warnings", []))
+            ),
+            "details": {
+                **narrowing.get("details", {}),
+                "kit_compatibility": compatibility["details"],
+            },
+        }
     if gate == "finalist-research":
         return validate_finalist_research(
             one(files, "finalists"), one(files, "user-finalists"), agent_mode,

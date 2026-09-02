@@ -11,14 +11,20 @@ import re
 from typing import Any
 
 try:
-    from _coverage_rules import parse_markdown_table_after_marker
+    from _coverage_rules import (
+        parse_markdown_table_after_marker,
+        parse_markdown_table_with_header_after_marker,
+    )
     from _choice_semantics import (
         blocker_levels, validate_filter_cost,
         validate_impact_against_the_narrowed_list, validate_rejection_log,
         validate_threshold_provenance, validate_value_function_shapes,
     )
 except ModuleNotFoundError:
-    from ._coverage_rules import parse_markdown_table_after_marker
+    from ._coverage_rules import (
+        parse_markdown_table_after_marker,
+        parse_markdown_table_with_header_after_marker,
+    )
     from ._choice_semantics import (
         blocker_levels, validate_filter_cost,
         validate_impact_against_the_narrowed_list, validate_rejection_log,
@@ -28,6 +34,150 @@ except ModuleNotFoundError:
 
 def _decisions(content: str) -> set[str]:
     return set(re.findall(r"^###\s+(D-\d{3,})\b", content, re.MULTILINE))
+
+
+def _recorded(cell: str) -> bool:
+    return cell.strip().casefold() not in {"", "-", "none", "n/a", "na"}
+
+
+def validate_kit_compatibility(shortlist: str, decision_log: str) -> dict[str, Any]:
+    """Keep a declared multi-component kit out of the final list until ready."""
+    issues: list[str] = []
+    warnings: list[str] = []
+    decisions = _decisions(decision_log)
+    final_header, final_rows = parse_markdown_table_with_header_after_marker(
+        shortlist, "final-list"
+    )
+    final_names = [name.strip().casefold() for name in final_header]
+    live_final_rows = [
+        row for row in final_rows
+        if len(row) == len(final_header) and any(cell.strip() for cell in row)
+    ]
+    if not live_final_rows:
+        return {
+            "valid": True,
+            "issues": [],
+            "warnings": [],
+            "details": {
+                "kit_compatibility_rows": 0,
+                "final_kits": [],
+                "final_kits_compatible": [],
+                "final_kits_with_accepted_uncertainty": [],
+                "final_kits_missing_compatibility": [],
+            },
+        }
+    if "composition" not in final_names:
+        warnings.append("legacy-final-list-composition-unmeasured")
+        return {
+            "valid": True,
+            "issues": [],
+            "warnings": warnings,
+            "details": {
+                "kit_compatibility_rows": 0,
+                "final_kits": [],
+                "final_kits_compatible": [],
+                "final_kits_with_accepted_uncertainty": [],
+                "final_kits_missing_compatibility": [],
+            },
+        }
+    name_at = next(
+        (
+            index for index, name in enumerate(final_names)
+            if name in {"model/sku", "model", "model key"}
+        ),
+        None,
+    )
+    composition_at = final_names.index("composition")
+    if name_at is None:
+        issues.append("final-list-model-column-missing")
+        final_kits: list[str] = []
+    else:
+        invalid_compositions = sorted(
+            {
+                row[name_at].strip()
+                for row in live_final_rows
+                if row[composition_at].strip().casefold() not in {"single", "kit"}
+            }
+        )
+        if invalid_compositions:
+            issues.append(
+                "final-list-composition-invalid:" + ",".join(invalid_compositions)
+            )
+        final_kits = [
+            row[name_at].strip()
+            for row in live_final_rows
+            if row[composition_at].strip().casefold() == "kit"
+        ]
+
+    expected_header = [
+        "kit", "components", "required checks", "compatible", "incompatible",
+        "unknown", "recommendation status", "accepted uncertainty decision",
+    ]
+    compatibility_header, compatibility_rows = (
+        parse_markdown_table_with_header_after_marker(shortlist, "kit-compatibility")
+    )
+    normalized_header = [name.strip().casefold() for name in compatibility_header]
+    if compatibility_header and normalized_header != expected_header:
+        issues.append("kit-compatibility-header-invalid")
+    rows_by_kit: dict[str, list[str]] = {}
+    for row in compatibility_rows:
+        if len(row) != 8 or not row[0].strip():
+            if any(cell.strip() for cell in row):
+                issues.append("kit-compatibility-row-invalid")
+            continue
+        kit = row[0].strip()
+        if kit in rows_by_kit:
+            issues.append(f"kit-compatibility-row-duplicate:{kit}")
+            continue
+        rows_by_kit[kit] = [cell.strip() for cell in row]
+        compatible, incompatible, unknown = row[3], row[4], row[5]
+        recommendation, decision_id = row[6].casefold(), row[7]
+        if recommendation == "compatible":
+            if not _recorded(compatible) or _recorded(incompatible) or _recorded(unknown):
+                issues.append(f"kit-compatibility-row-contradictory:{kit}")
+        elif recommendation == "incompatible":
+            if not _recorded(incompatible):
+                issues.append(f"kit-compatibility-row-contradictory:{kit}")
+        elif recommendation == "accepted-uncertainty":
+            if not _recorded(unknown) or decision_id not in decisions:
+                issues.append(f"kit-compatibility-acceptance-invalid:{kit}")
+        elif recommendation == "needs-research":
+            if not _recorded(unknown) or _recorded(decision_id):
+                issues.append(f"kit-compatibility-row-contradictory:{kit}")
+        else:
+            issues.append(f"kit-compatibility-status-invalid:{kit}")
+
+    compatible_final: list[str] = []
+    accepted_final: list[str] = []
+    missing_final: list[str] = []
+    for kit in final_kits:
+        row = rows_by_kit.get(kit)
+        if row is None:
+            issues.append(f"final-kit-compatibility-missing:{kit}")
+            missing_final.append(kit)
+            continue
+        recommendation, decision_id = row[6].casefold(), row[7]
+        if recommendation == "compatible":
+            compatible_final.append(kit)
+        elif recommendation == "incompatible":
+            issues.append(f"final-kit-incompatible:{kit}")
+        elif recommendation == "accepted-uncertainty" and decision_id in decisions:
+            accepted_final.append(kit)
+        else:
+            issues.append(f"final-kit-uncertainty-not-accepted:{kit}")
+
+    return {
+        "valid": not issues,
+        "issues": issues,
+        "warnings": warnings,
+        "details": {
+            "kit_compatibility_rows": len(rows_by_kit),
+            "final_kits": final_kits,
+            "final_kits_compatible": compatible_final,
+            "final_kits_with_accepted_uncertainty": accepted_final,
+            "final_kits_missing_compatibility": missing_final,
+        },
+    }
 
 
 def validate_scoring_readiness(
@@ -98,15 +248,18 @@ def validate_scoring_readiness(
     rejection_issues, rejection_warnings, rejection_details = validate_rejection_log(
         shortlist, claimed
     )
+    compatibility = validate_kit_compatibility(shortlist, decision_log)
     issues.extend(shape_issues)
     issues.extend(provenance_issues)
     issues.extend(cost_issues)
     issues.extend(contradiction_issues)
     issues.extend(rejection_issues)
+    issues.extend(compatibility["issues"])
     warnings.extend(shape_warnings)
     warnings.extend(provenance_warnings)
     warnings.extend(contradiction_warnings)
     warnings.extend(rejection_warnings)
+    warnings.extend(compatibility["warnings"])
 
     return {
         "valid": not issues,
@@ -122,5 +275,6 @@ def validate_scoring_readiness(
             **cost_details,
             **contradiction_details,
             **rejection_details,
+            **compatibility["details"],
         },
     }

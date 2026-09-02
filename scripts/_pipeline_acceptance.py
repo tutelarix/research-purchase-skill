@@ -1442,6 +1442,12 @@ MEASURED_CHECKS: tuple[MeasuredCheck, ...] = (
         real_project_required=True,
     ),
     MeasuredCheck(
+        check="a kit recommendation requires resolved pairwise compatibility",
+        module="test_component_compatibility_acceptance",
+        real_project_required=True,
+        requires="third-project",
+    ),
+    MeasuredCheck(
         check="a weak factual source cannot earn a resolved score",
         module="test_source_strength_scoring_acceptance",
         real_project_required=True,

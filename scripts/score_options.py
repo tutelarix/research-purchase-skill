@@ -23,6 +23,7 @@ try:
         VALUE_FUNCTION_SHAPES, SHAPES_NEEDING_BREAK_POINT, requirement_boundary_text,
         shape_contradicted_by_curve, threshold_is_confirmed,
     )
+    from _compatibility_contract import evaluate_compatibility_contract
 except ModuleNotFoundError:  # Support `python -m scripts.score_options`.
     from ._coverage_rules import (
         parse_availability_checks,
@@ -35,6 +36,7 @@ except ModuleNotFoundError:  # Support `python -m scripts.score_options`.
         VALUE_FUNCTION_SHAPES, SHAPES_NEEDING_BREAK_POINT, requirement_boundary_text,
         shape_contradicted_by_curve, threshold_is_confirmed,
     )
+    from ._compatibility_contract import evaluate_compatibility_contract
 
 
 UNCERTAIN_STATUSES = {"unknown", "conflicting"}
@@ -1570,6 +1572,7 @@ def main() -> int:
             if not option_id or option_id in seen_options:
                 raise ValueError(f"Duplicate or empty option id: {option_id}")
             seen_options.add(option_id)
+            compatibility = evaluate_compatibility_contract(option)
             values = option.get("values", {})
             if not isinstance(values, dict):
                 raise ValueError(f"Option {option_id}: values must be an object")
@@ -1712,6 +1715,13 @@ def main() -> int:
                 finalist_readiness = "excluded"
             elif status == "uncertain":
                 finalist_readiness = "pending-hard-verification"
+            elif compatibility["status"] == "incompatible":
+                finalist_readiness = "incompatible-kit"
+            elif (
+                compatibility["status"] == "unknown"
+                and not compatibility["accepted_uncertainty_decision"]
+            ):
+                finalist_readiness = "needs-compatibility-research"
             elif blocking_unknown_criteria:
                 finalist_readiness = "needs-targeted-research"
             else:
@@ -1741,6 +1751,7 @@ def main() -> int:
                     "unresolved_weight_total": unresolved_weight_total,
                     "display_unresolved_weight_percent": unresolved_weight_total * 100.0,
                     "blocking_unknown_criteria": blocking_unknown_criteria,
+                    "compatibility": compatibility,
                     "finalist_readiness": finalist_readiness,
                     "finalist_rank": None,
                     "display_score_0_10": {
@@ -1785,11 +1796,35 @@ def main() -> int:
             for item in ranked["ordered"]
             if item.get("finalist_readiness") == "needs-targeted-research"
         ]
+        compatible_kits = [
+            item
+            for item in ranked["ordered"]
+            if item.get("compatibility", {}).get("status") == "compatible"
+        ]
+        incompatible_kits = [
+            item
+            for item in ranked["ordered"]
+            if item.get("compatibility", {}).get("status") == "incompatible"
+        ]
+        needs_compatibility_research = [
+            item
+            for item in ranked["ordered"]
+            if item.get("finalist_readiness") == "needs-compatibility-research"
+        ]
         for finalist_rank, item in enumerate(finalist_ready, start=1):
             item["finalist_rank"] = finalist_rank
         ranked["groups"]["finalist_ready"] = [item["id"] for item in finalist_ready]
         ranked["groups"]["needs_targeted_research"] = [
             item["id"] for item in needs_targeted_research
+        ]
+        ranked["groups"]["compatible_kits"] = [
+            item["id"] for item in compatible_kits
+        ]
+        ranked["groups"]["incompatible_kits"] = [
+            item["id"] for item in incompatible_kits
+        ]
+        ranked["groups"]["needs_compatibility_research"] = [
+            item["id"] for item in needs_compatibility_research
         ]
         ranked["unclassified_unknowns"] = sorted(unclassified_unknowns)
         _shape_gaps = shape_and_threshold_gaps(payload)
@@ -1872,6 +1907,10 @@ def main() -> int:
             1
             for item in ranked["ordered"]
             if item.get("finalist_readiness") == "needs-targeted-research"
+        ),
+        "incompatible_kits": len(ranked["groups"]["incompatible_kits"]),
+        "options_needing_compatibility_research": len(
+            ranked["groups"]["needs_compatibility_research"]
         ),
         # How many options paid for a gap nobody closed. Named at the top level
         # because a per-option field cannot be read as one number, and the whole
