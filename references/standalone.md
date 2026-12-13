@@ -7,7 +7,13 @@ Use the same v1 evidence packet or labelled manual equivalent throughout.
 - Discovery: map allowed candidate origins and known pages; inspect within the
   agreed effort, retaining exact variants and uncertain leads. Probe hard
   criteria and review availability early. Report inspected/known pages, unknown
-  source sizes, unexplored areas and omissions. Keep prior exclusions on expansion.
+  source sizes, inaccessible plans and omissions. Cross-check source listings
+  and brands against distinct candidates, proven repeats, justified exclusions
+  and open identities. Check potential finalists with one missing fact first.
+  Apply the coordinator's discovery priorities and the working rules for page
+  evidence and seller-specific availability.
+  Keep prior exclusions and require buyer approval for any new candidate origin
+  outside the agreed limits.
 - Specs: extract original source text for requested fields, with units, exact
   variant and measurement conditions. Compare only compatible values; distinguish
   published, calculated, buyer-dependent and subjective fields. Ask for load

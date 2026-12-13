@@ -23,7 +23,15 @@ request can finish in chat. Read [working rules](working-rules.md) and
 3. Probe difficult criteria on a small varied sample before scaling. Agree any
    changed requirement. Search broadly within approved boundaries, track known
    pages inspected, unknown denominators and unresolved leads separately. A
-   percentage never stops discovery. Ask whether to accept a consequential gap
+   percentage never stops discovery. Reconcile source listings and brands against
+   included, repeated, excluded and unresolved candidates before narrowing.
+   Prioritize missing facts that could change the finalists.
+   Before deeper exploration of older generations, check promising candidates
+   whose unconfirmed availability or conflicting specifications could change the
+   shortlist. Preserve broad coverage and older viable leads. Apply the working
+   rules for page evidence and seller-specific availability in direct work and
+   specialist assignments.
+   Ask whether to accept a consequential gap
    only when needed; continue independent authorized work.
    Scope absence claims to inspected evidence: “not supplied” or “not found in
    the checked sources” never becomes “does not exist”.
@@ -31,7 +39,8 @@ request can finish in chat. Read [working rules](working-rules.md) and
    decisive differences. Let the buyer remove, restore, expand and choose a
    smaller set across repeated rounds. Retain prior candidates and reasons.
    Unknown is never a failed criterion. Check near-ties before a proposed cut.
-   Simulations and view filters confer no authority.
+   Simulations and view filters confer no authority. For a shared table choice,
+   follow the exact-ID receipt and revocation steps in [presentation](presentation.md).
 5. Deeply inspect selected finalists. A significant finding may reopen earlier
    candidates; propose the affected restoration or trade-off, without undoing a
    buyer decision silently. An accepted unknown stays unknown. Revisit affected

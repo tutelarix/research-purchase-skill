@@ -265,5 +265,64 @@ class PricesTest(unittest.TestCase):
         self.packet['observations'][1]['quantity']=None
         self.assertEqual(prices.select_prices(self.packet,price_field='delivered_price')['A']['amount'],11600)
 
+class SavedScopeTest(unittest.TestCase):
+    def setUp(self):
+        self.packet = json.loads((ROOT / 'tests/fixtures/offers.json').read_text())
+
+    def test_saved_scope_and_narrowing(self):
+        self.packet['task']['offer_scope'] = {'seller': self.packet['observations'][0]['seller']}
+        saved = copy.deepcopy(self.packet)
+        self.assertEqual(prices.select_prices(self.packet)['A']['selected_offer_id'], 'a1')
+        self.assertIsNone(prices.select_prices(self.packet, {'offer_id': 'missing'})['A']['amount'])
+        with self.assertRaises(ValueError):
+            prices.select_prices(self.packet, {'seller': 'another seller'})
+        self.assertEqual(self.packet, saved)
+        self.assertEqual(prices.effective_offer_scope({'offer_scope': {}}), {})
+        self.assertEqual(prices.effective_offer_scope({'offer_scope': {'unit': 'UAH'}}, {'currency': 'UAH'}), {'currency': 'UAH'})
+        with self.assertRaises(ValueError):
+            prices.effective_offer_scope({'offer_scope': 'cheapest'})
+
+    def test_view_price_selection_keeps_buyer_boundaries_and_per_product_prices(self):
+        from view import render_view
+        def cell(packet, pid='A', ids=None):
+            config = dict(fields=['price'])
+            if ids is not None:
+                config['selected_observation_ids'] = {pid: {'price': ids}}
+            doc = render_view(packet, 'Offers', config)
+            shown = json.loads(doc.split('id="display-config" type="application/json">')[1].split('</script>')[0])
+            return next(c[2:] for c in shown['display_cells'] if c[:2] == [pid, 'price'])
+        p = copy.deepcopy(self.packet)
+        p['task']['offer_scope'] = {'market': 'UA'}
+        self.assertEqual(cell(p, ids=['o2'])[:2], ['resolved', 'o2'])
+        self.assertEqual(cell(p, ids=['o4'])[0], 'unknown')
+        p['task']['restrictions']['sellers'] = []
+        self.assertEqual(cell(p, ids=['o1'])[0], 'unknown')
+        p['task']['restrictions'].pop('sellers')
+        p['observations'] = [o for o in p['observations'] if o['product_id'] == 'A']
+        p['observations'].append(dict(id='known', product_id='B', unit='UAH', field='price',
+            market='UA', condition='new', value=10400, date='2026-12-12', source_id='supplied', status='verified'))
+        p['sources'].append(dict(id='supplied', location='supplied:buyer', text='B costs 10400 UAH', date='2026-12-12'))
+        self.assertEqual(cell(p, 'B')[:2], ['resolved', 'known'])
+        p['task']['offer_scope'] = {'market': 'PL'}
+        self.assertEqual(cell(p, 'B')[0], 'unknown')
+
+    def test_general_view_uses_qualified_saved_scope_without_losing_evidence(self):
+        from view import render_view
+        import re
+        self.packet['task']['offer_scope'] = {'currency': 'UAH'}
+        self.packet['observations'].append(dict(self.packet['observations'][0], id='bad', value=1, current=False))
+        def config(**kwargs):
+            output = render_view(self.packet, 'Offers', dict(fields=['price'], **kwargs))
+            return json.loads(re.search(r'<script id="display-config" type="application/json">(.*?)</script>', output).group(1)), output
+        shown, output = config()
+        self.assertEqual(next(c for c in shown['display_cells'] if c[:2] == ['A', 'price'])[2:4], ['resolved', 'o1'])
+        self.assertIn('"id": "bad"', output)
+        shown, _ = config(selected_observation_ids={'A': {'price': ['o2']}})
+        self.assertEqual(next(c for c in shown['display_cells'] if c[:2] == ['A', 'price'])[3], 'o2')
+        self.packet['task']['offer_scope'] = {'offer_id': 'missing'}
+        shown, _ = config()
+        self.assertEqual(next(c for c in shown['display_cells'] if c[:2] == ['A', 'price'])[2:], ['unknown', 'Немає підтвердженої пропозиції'])
+
+
 if __name__ == '__main__':
     unittest.main()

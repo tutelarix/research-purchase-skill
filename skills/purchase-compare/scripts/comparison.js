@@ -8,6 +8,7 @@ const rows=d.result.rows.filter(r=>!r.excluded),complete=rows.filter(r=>!r.compa
 if(packet.task?.view?.fictional_demo)document.getElementById('demo').textContent='Навчальний приклад: сім вигаданих наметів. Це не пропозиції магазинів.';
 const missing=rows.filter(r=>Object.values(r.values).some(v=>v==null));
 const pending=rows.filter(r=>r.comparison_pending?.includes('origin')).map(r=>names.get(r.id)+' — походження кандидата потребує перевірки; відомі виміри збережено');
+for(const row of rows)if(row.possible_duplicate_of)pending.push(row.id+' — можливий повтор '+row.possible_duplicate_of+'. До звірки в рейтингу не враховано.');
 document.getElementById('gaps').textContent=(missing.length?'Може змінити висновок: '+missing.map(r=>names.get(r.id)+' — '+Object.keys(r.values).filter(k=>r.values[k]==null).map(k=>label(k)+(r.conflicts.includes(k)?' (суперечливі дані)':' (немає даних)')).join(', ')).join('; '):'')+(pending.length?' '+pending.join('; '):'');
 const foreign=rows.filter(r=>r.comparison_pending?.includes('budget_currency'));
 if(foreign.length)document.getElementById('gaps').textContent+=' Інша валюта, поза бюджетним порівнянням — '+foreign.map(r=>names.get(r.id)).join(', ')+'.';

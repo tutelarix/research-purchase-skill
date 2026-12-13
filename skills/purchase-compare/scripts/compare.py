@@ -7,9 +7,9 @@ import json
 import math
 from pathlib import Path
 from urllib.parse import urlsplit
-from exchange import quote_quantity, context_key, numeric_load, merge, exact_evidence, allowed_origin_sources, current_observations, as_packet
-from view import render_view
-from prices import select_prices, quote_key, contradictory_quantity
+from exchange import possible_duplicates, quote_quantity, context_key, numeric_load, merge, exact_evidence, allowed_origin_sources, current_observations, as_packet, read_table_choice
+from view import render_view, compatible_units, convert_unit
+from prices import effective_offer_scope, select_prices, quote_key, contradictory_quantity
 
 
 def _state(packet):
@@ -20,6 +20,8 @@ def _state(packet):
 
 def apply_choice(packet: dict, decision: dict) -> dict:
     """Record an explicitly buyer-authorized scoped decision, never a chart click."""
+    if 'table_scope' in decision or decision.get('rule') in ('table-selection', 'table-removal'):
+        decision = read_table_choice(packet, {'version': 1, 'decisions': [decision]})
     state=_state(packet)
     digest=hashlib.sha256(json.dumps(decision,sort_keys=True,allow_nan=False).encode()).hexdigest()
     state=merge(state,dict(version=1,transfer_id='choice-'+digest,base_revision=state['revision'],decisions=[copy.deepcopy(decision)]))
@@ -78,10 +80,12 @@ def _resolve(state,product,field,scenario):
         if not scenario.get('offer_scope') and selected['alternatives']: return missing
         if selected['amount'] is None:return conflict if selected['conflicting'] else missing
         return selected['amount'],selected['selected_observation_ids'],False
-    if field=='mass_g':
-        if requirement.get('unit','g')!='g':return missing
-        requirement['unit']='g'
     is_price=field==scenario.get('price_field','price')
+    if field == 'mass_g' and not is_price:
+        if requirement.get('unit', 'g') != 'g':
+            return missing
+        requirement['unit'] = 'g'
+    target = None if is_price else requirement.get('unit')
     if is_price:
         restrictions=state.get('task',{}).get('restrictions',{})
         quantity=restrictions.get('quantity',1)
@@ -117,13 +121,17 @@ def _resolve(state,product,field,scenario):
             if type(quote_quantity(o)) not in (int,float) or quote_quantity(o)!=quantity or contradictory_quantity(o):continue
             attrs=dict(o,unit=currency,currency=currency,quantity=quantity)
             if any(attrs.get(k)!=v for k,v in scope.items()):continue
+        if target and o.get('unit') != target:
+            if not compatible_units(o.get('unit'), target):
+                continue
+            attrs = dict(o, value=convert_unit(o.get('value'), o.get('unit'), target), unit=target)
         if any(attrs.get(k)!=v for k,v in requirement.items() if k!='load_required'):continue
         if is_price and quote_key(o,variant=product['variant']) in disputed:
             matched_dispute=True
             continue
         if o['status']=='conflicting': return conflict
         if o['status']!='verified' or not o.get('source_id') or not o.get('date'): continue
-        v=o.get('value')
+        v=attrs.get('value')
         if isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v): continue
         if is_price and v<0:continue
         values.append(attrs)
@@ -145,6 +153,7 @@ def compare(packet: dict, scenario: dict) -> dict:
         state['_groups'].setdefault((o['product_id'],o['field']),[]).append(o)
     state['_offers']={}
     price_field=scenario.get('price_field','price')
+    scenario['offer_scope'] = effective_offer_scope(state.get('task', {}), scenario.get('offer_scope'))
     if any(o.get('kind')=='offer' and o.get('field')==price_field for o in state['observations']):
         requirement=scenario.get('requirements',{}).get(price_field,{})
         offers=select_prices(state,scenario.get('offer_scope',{}),requirements=requirement,price_field=price_field)
@@ -183,6 +192,12 @@ def compare(packet: dict, scenario: dict) -> dict:
             if origins and set(origins)<=sources and not set(origins)&allowed: excluded.append(dict(id=p['id'],reason='candidate origin outside allowed sources',observation_ids=[],source_ids=origins))
             else: pending_origins.add(p['id'])
     excluded_ids={x['id'] for x in excluded}; rows=[]
+    # Check already removed IDs first, even when a portable packet is reordered.
+    # Never let an out-of-scope source disqualify an in-scope candidate.
+    decided = {cut['id'] for cut in excluded if cut.get('decision_id')}
+    candidates = [p for p in state['products'] if p['id'] in decided or
+                  (p['id'] not in excluded_ids and p['id'] not in pending_origins)]
+    repeats = {pair['product_id']: pair['same_as'] for pair in possible_duplicates(candidates, preferred_ids=decided)}
     for p in state['products']:
         vals={}; refs={}; conflicts=[]
         for f in fields:
@@ -192,26 +207,46 @@ def compare(packet: dict, scenario: dict) -> dict:
         signatures={}
         for f in fields:
             selected=[observation_index[oid] for oid in refs[f]]
-            units[f]=(selected[0].get('currency',selected[0].get('unit','')) if selected else '')
-            signatures[f]=_context(selected[0], f==price) if selected else None
+            if not selected:
+                units[f], signatures[f] = '', None
+                continue
+            source = selected[0]
+            if f == price:
+                units[f] = source.get('currency', source.get('unit', ''))
+            else:
+                target = scenario.get('requirements', {}).get(f, {}).get('unit')
+                units[f] = 'g' if f == 'mass_g' else target or source.get('unit', '')
+            signatures[f] = _context(dict(source, unit=units[f]), f == price)
         pending=['origin'] if p['id'] in pending_origins else []
+        if p['id'] in repeats and p['id'] not in excluded_ids:
+            pending.append('possible_duplicate')
         if scenario.get('budget_uah') is not None and vals.get(price) is not None and units.get(price)!='UAH': pending.append('budget_currency')
         rows.append(dict(id=p['id'],name=p['name'],variant=p['variant'],values=vals,units=units,conflicts=conflicts,comparison_pending=pending,observation_ids=refs,signatures=signatures,excluded=p['id'] in excluded_ids))
+        if 'possible_duplicate' in pending:
+            rows[-1]['possible_duplicate_of'] = repeats[p['id']]
+        offer = state['_offers'].get(p['id'])
+        if price in fields and offer and offer['amount'] is None and not offer['conflicting']:
+            rows[-1]['offer_gap'] = offer['reason']
+    budget=scenario.get('budget_uah')
+    if budget is not None and (not isinstance(budget,(float,int)) or isinstance(budget,bool) or not math.isfinite(budget) or budget<0):raise ValueError('budget must be finite and nonnegative')
     available=[r for r in rows if not r['excluded']]
+    # Only complete, eligible weighted candidates establish the feasible context.
+    # Unresolved rows retain their evidence and pending state without setting it.
+    comparable=([r for r in available if not r['comparison_pending'] and
+                 all(v is not None for v in r['values'].values()) and r['values'][price]<=budget]
+                if weights and budget is not None else available)
     for f in fields:
-        signatures={r['signatures'][f] for r in available if r['signatures'][f] and not r['comparison_pending']}
+        signatures={r['signatures'][f] for r in comparable if r['signatures'][f] and not r['comparison_pending']}
         if len(signatures)>1:
-            for r in available:
+            for r in comparable:
                 if r['values'][f] is not None and not r['comparison_pending']:r['comparison_pending'].append('incomparable_'+f)
     for row in rows: row.pop('signatures')
     unplotted=[r['id'] for r in available if r['comparison_pending'] or any(v is None for v in r['values'].values())]
     complete=[r for r in available if r['id'] not in unplotted]
-    budget=scenario.get('budget_uah')
-    if budget is not None and (not isinstance(budget,(float,int)) or isinstance(budget,bool) or not math.isfinite(budget) or budget<0):raise ValueError('budget must be finite and nonnegative')
     eligible=[r for r in complete if budget is None or r['values'][price]<=budget]
     sensitivity=[]
     if weights:
-        bounds={f:(min((r['values'][f] for r in complete),default=0),max((r['values'][f] for r in complete),default=0)) for f in weights}
+        bounds={f:(min((r['values'][f] for r in eligible),default=0),max((r['values'][f] for r in eligible),default=0)) for f in weights}
         def score(row,ws):
             total=0
             for f,w in ws.items():
@@ -261,16 +296,21 @@ def render_comparison(packet,scenario):
         field.pop('requirement',None)
         actual={row['units'].get(field['key'],'') for row in result['rows'] if row['values'].get(field['key']) is not None}
         field['unit']=next(iter(actual)) if len(actual)==1 else '' if actual else field.get('unit','')
+    # Explicitly requested owner evidence is context, never a new ranking criterion.
+    if 'review' not in keys and any((f.get('key') if isinstance(f, dict) else f) == 'review'
+                                    for f in packet.get('task', {}).get('view', {}).get('fields', [])):
+        config['fields'].append(fieldmap.get('review', {'key': 'review'}))
     config['selected_observation_ids']={row['id']:{k:row['observation_ids'].get(k,[]) for k in keys} for row in result['rows']}
     config['conflicting_fields']={row['id']:row['conflicts'] for row in result['rows'] if row['conflicts']}
     config['row_units']={row['id']:row['units'] for row in result['rows']}
     config['comparison_pending']={row['id']:row['comparison_pending'] for row in result['rows']}
+    config['offer_gaps'] = {r['id']: {price: r['offer_gap']} for r in result['rows'] if 'offer_gap' in r}
     config['exclusions']=result['exclusions']
     document=render_view(packet,'Порівняння моделей',display_config=config)
     labels={f['key']:f.get('label',f['key']) for f in config['fields']}
     units={f['key']:f.get('unit','') for f in config['fields']}
     payload=json.dumps(dict(result=result,scenario=scenario,labels=labels,units=units),ensure_ascii=False,allow_nan=False).replace('<','\\u003c')
-    panel='<section id="comparison" aria-label="Результат порівняння"><p id="demo"></p><label id="budget-control">Бюджет <input id="budget" type="range" min="0" step="any"><output id="budget-value"></output></label><p id="finding" class="warning" aria-live="polite"></p><div id="plot"></div><p id="gaps"></p></section>'
+    panel='<section id="comparison" aria-label="Результат порівняння"><strong id="comparison-scope">Рекомендація для всього списку</strong><small>Фільтри й позначки не змінюють цей розрахунок.</small><p id="demo"></p><label id="budget-control">Бюджет <input id="budget" type="range" min="0" step="any"><output id="budget-value"></output></label><p id="finding" class="warning" aria-live="polite"></p><div id="plot"></div><p id="gaps"></p></section>'
     js=Path(__file__).with_name('comparison.js').read_text()
     return document.replace('<div id="app">',panel+'<div id="app">').replace('</body>','<script id="comparison-data" type="application/json">'+payload+'</script><script>'+js+'</script></body>')
 

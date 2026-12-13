@@ -7,6 +7,82 @@ s=importlib.util.spec_from_file_location('comparison',ROOT/'skills/purchase-comp
 m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
 class CompareTests(unittest.TestCase):
  def setUp(self): self.p=json.loads((ROOT/'skills/purchase-compare/examples/tents.json').read_text())
+ def test_table_choice_preserves_roster_and_requires_the_previewed_identities(self):
+  p=self.p
+  p['task']['market']='UA'
+  ids=['B','G']
+  scope=dict(project_id=p['task']['view']['project_id'],
+             products=[[v['id'],v['name'],v['variant'],None,None,'UA'] for v in p['products'] if v['id'] in ids])
+  d=dict(id='first',kind='selection',buyer_words='Keep B and G in focus',fields=[],product_ids=ids,
+         rule='table-selection',status='active',predecessor=None,table_scope=scope)
+  q=m.apply_choice(p,d)
+  self.assertEqual(q['products'],p['products'])
+  self.assertEqual(q['observations'],p['observations'])
+  self.assertEqual(m.compare(q,dict(minimize='mass_g'))['exclusions'],[])
+  with self.assertRaisesRegex(ValueError,'identity changed'):
+   m.apply_choice(p,dict(d,product_ids=['G','B']))
+  cut=dict(d,id='second',kind='buyer_removal',rule='table-removal',buyer_words='Remove B and G')
+  q=m.apply_choice(q,cut)
+  self.assertEqual({x['id'] for x in m.compare(q,dict(minimize='mass_g'))['exclusions']},set(ids))
+  undo=dict(cut,id='undo',status='revoked',predecessor='second',buyer_words='Restore those models')
+  q=m.apply_choice(q,undo)
+  self.assertEqual(q['decisions'],[d,cut,undo])
+  self.assertEqual(m.compare(q,dict(minimize='mass_g'))['exclusions'],[])
+ def weighted_fixture(self):
+  p=copy.deepcopy(self.p)
+  p['products']=p['products'][:3]
+  p['observations']=[o for o in p['observations'] if o['product_id'] in ('A','B','C')]
+  for o in p['observations']:
+   o['value']={'A':{'price':10000,'mass_g':1800},'B':{'price':10000,'mass_g':2200},'C':{'price':100000,'mass_g':5800}}[o['product_id']][o['field']]
+  for pid,rating in [('A',8),('B',10),('C',8)]:
+   base=next(o for o in p['observations'] if o['product_id']==pid and o['field']=='mass_g')
+   p['observations'].append(dict(base,id=pid+'-rating',field='rating',unit='points',value=rating))
+  q=dict(weights={'mass_g':.6,'rating':.4},directions={'mass_g':'min','rating':'max'},scoring_approved=True,budget_uah=11000)
+  return p,q
+ def test_weighted_hard_budget_bounds_and_boundary(self):
+  p,q=self.weighted_fixture();original=copy.deepcopy(p)
+  baseline=copy.deepcopy(p);baseline['products']=baseline['products'][:2]
+  baseline['observations']=[o for o in baseline['observations'] if o['product_id']!='C']
+  expected=m.compare(baseline,q);result=m.compare(p,q)
+  for key in ('pick','ranking','ties','near_tie_gap','sensitivity'):
+   self.assertEqual(result[key],expected[key])
+  self.assertEqual(result['pick'],'A');self.assertAlmostEqual(result['near_tie_gap'],.2)
+  self.assertNotIn('score',result['rows'][2]);self.assertEqual(len(result['rows']),3)
+  self.assertEqual(p,original)
+  q['budget_uah']=100000
+  self.assertIn('C',m.compare(p,q)['ranking']);self.assertEqual(m.compare(p,q)['pick'],'B')
+  q['budget_uah']=None
+  self.assertEqual(m.compare(p,q)['ranking'],m.compare(p,dict(q,budget_uah=100000))['ranking'])
+  with self.assertRaises(ValueError):m.compare(p,dict(q,scoring_approved=False))
+ def test_weighted_budget_context_and_unknown_safeguards(self):
+  p,q=self.weighted_fixture()
+  for o in p['observations']:
+   if o['product_id']=='C' and o['field']=='mass_g':o['conditions']='unrelated wet test'
+  self.assertEqual(m.compare(p,q)['pick'],'A')
+  self.assertIsNone(m.compare(p,dict(q,budget_uah=100000))['pick'])
+  p['observations']=[o for o in p['observations'] if not (o['product_id']=='C' and o['field']=='price')]
+  r=m.compare(p,q)
+  self.assertEqual(r['pick'],'A');self.assertIn('C',r['unplotted'])
+  self.assertIsNone(r['rows'][2]['values']['price'])
+  self.assertEqual(r['rows'][2]['values']['mass_g'],5800)
+  p,q=self.weighted_fixture()
+  p['observations']=[o for o in p['observations'] if not (o['product_id']=='B' and o['field']=='rating')]
+  for o in p['observations']:
+   if o['product_id']=='B' and o['field']=='mass_g':o.update(load=5,load_unit='kg')
+  r=m.compare(p,q)
+  self.assertEqual(r['pick'],'A');self.assertIn('B',r['unplotted'])
+ def test_weighted_budget_missing_and_zero_eligible(self):
+  p,q=self.weighted_fixture()
+  for limit in (0,9999):
+   r=m.compare(p,dict(q,budget_uah=limit))
+   self.assertIsNone(r['pick']);self.assertEqual(r['ranking'],[])
+   self.assertEqual(r['ties'],[]);self.assertIsNone(r['near_tie_gap'])
+   self.assertTrue(all(not x['picks'] for x in r['sensitivity']))
+   self.assertTrue(all('score' not in row for row in r['rows']))
+  p['observations']=[o for o in p['observations'] if not (o['product_id']=='A' and o['field']=='rating')]
+  r=m.compare(p,q)
+  self.assertEqual(r['pick'],'B');self.assertIn('A',r['unplotted'])
+  self.assertAlmostEqual(r['rows'][1]['score'],.5)
  def test_threshold_and_unknown(self):
   old=copy.deepcopy(self.p); r=m.compare(self.p,{'budget_uah':11000,'minimize':'mass_g'})
   self.assertEqual(r['pick'],'C'); self.assertEqual(r['unplotted'],['G'])
@@ -119,6 +195,39 @@ class CompareTests(unittest.TestCase):
   import re
   config=json.loads(re.search(r'<script id="display-config" type="application/json">(.*?)</script>',h).group(1))
   self.assertEqual([f['key'] for f in config['fields']],['height'])
+ def test_unit_handoff_retains_evidence_and_html(self):
+  self.p['products']=self.p['products'][:2]
+  self.p['observations']=[o for o in self.p['observations'] if o['product_id'] in ('A','B') and o['field']=='mass_g']
+  a,b=self.p['observations'];a.update(value=1.5,unit='kg');b.update(value=1800,unit='g')
+  original=copy.deepcopy(self.p)
+  r=m.compare(self.p,{'minimize':'mass_g'})
+  self.assertEqual(r['pick'],'A');self.assertEqual(r['rows'][0]['values']['mass_g'],1500)
+  self.assertEqual(r['rows'][0]['units']['mass_g'],'g')
+  self.assertEqual(r['rows'][0]['observation_ids']['mass_g'],[a['id']])
+  h=m.render_comparison(self.p,{'minimize':'mass_g'})
+  config=json.loads(h.split('id="display-config" type="application/json">')[1].split('</script>')[0])
+  self.assertIn(['A','mass_g','resolved',a['id'],'g',1500],config['display_cells'])
+  self.assertIn('1500 g',h.split('id="fallback"')[1].split('<script')[0])
+  self.assertEqual(self.p,original)
+  self.p['observations'].append(dict(a,id='corroboration',unit='g',value=1500))
+  r=m.compare(self.p,{'minimize':'mass_g'})
+  self.assertEqual(r['rows'][0]['observation_ids']['mass_g'],[a['id'],'corroboration'])
+  self.p['observations'][-1]['value']=1600
+  self.assertEqual(m.compare(self.p,{'minimize':'mass_g'})['rows'][0]['conflicts'],['mass_g'])
+ def test_explicit_unit_targets_and_conditions(self):
+  for o in self.p['observations']:
+   if o['field']=='mass_g':o.update(field='height',unit='cm',value=150,conditions='dry')
+  q={'minimize':'height','requirements':{'height':{'unit':'mm','conditions':'dry'}}}
+  r=m.compare(self.p,q)
+  self.assertEqual(r['rows'][0]['values']['height'],1500)
+  self.assertEqual(r['rows'][0]['units']['height'],'mm')
+  q['requirements']['height']['unit']='kg'
+  self.assertIsNone(m.compare(self.p,q)['pick'])
+  q['requirements']['height']['unit']='mm'
+  self.p['observations'].append(dict(self.p['observations'][1],id='wet-conflict',conditions='wet',status='conflicting'))
+  self.assertIsNotNone(m.compare(self.p,q)['pick'])
+  self.p['observations'][-1]['conditions']='dry'
+  self.assertEqual(m.compare(self.p,q)['rows'][0]['conflicts'],['height'])
  def test_persisted_state_projection(self):
   from exchange import merge
   state=merge({},dict(self.p,transfer_id='stored',base_revision=0))

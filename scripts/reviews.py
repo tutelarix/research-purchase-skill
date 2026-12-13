@@ -1,0 +1,1 @@
+../skills/purchase-reviews/scripts/reviews.py

@@ -17,6 +17,20 @@ class IntegrationTests(unittest.TestCase):
         self.tents=json.loads((ROOT/'skills/purchase-compare/examples/tents.json').read_text())
         self.offers=json.loads((ROOT/'tests/fixtures/offers.json').read_text())
 
+    def test_tentative_duplicate_cannot_suppress_exact_ranked_candidate(self):
+        p = self.tents
+        exact = dict(p['products'][0], identity_confirmed=True)
+        tentative = dict(exact, id='tentative', identity_confirmed=False)
+        p['observations'] = [o for o in p['observations'] if o['product_id'] == exact['id']]
+        original_observations = copy.deepcopy(p['observations'])
+        for products in ([tentative, exact], [exact, tentative]):
+            p['products'] = products
+            result = compare.compare(p, {'minimize': 'mass_g'})
+            self.assertEqual(result['pick'], exact['id'])
+            self.assertEqual(next(r for r in result['rows'] if r['id'] == 'tentative')['possible_duplicate_of'], exact['id'])
+            self.assertEqual(p['observations'], original_observations)
+            self.assertEqual(len(result['rows']), 2)
+
     def test_origin_scope_survives_discovery_and_source_correction(self):
         p=self.tents
         p['task']['restrictions']['origin_source_ids']=['fixture']
@@ -210,3 +224,86 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn('7 kg [',fallback)
         self.assertNotIn('2 kg [',fallback)
         self.assertEqual(json.loads(html.split('id="packet" type="application/json">')[1].split('</script>')[0]),packet)
+
+    def test_saved_offer_scope_in_table_and_comparison(self):
+        packet = self.offers
+        packet['task']['offer_scope'] = {'market': 'UA', 'currency': 'UAH', 'condition': 'new'}
+        scenario = {'minimize': 'price'}
+        source = copy.deepcopy(packet)
+        result = compare.compare(packet, scenario)
+        self.assertEqual(result['pick'], 'A')
+        self.assertEqual(result['rows'][0]['values']['price'], 11000)
+        self.assertEqual(result['rows'][0]['observation_ids']['price'], ['o1'])
+        self.assertIn('B', result['unplotted'])
+        for page in (view.render_view(packet, 'Offers'), compare.render_comparison(packet, scenario)):
+            fallback = page.split('id="fallback"')[1].split('<script')[0]
+            self.assertIn('11000 UAH', fallback)
+            self.assertNotIn('11600 UAH', fallback)
+            self.assertIn('Ціна за запитом', fallback)
+            self.assertEqual(json.loads(page.split('id="packet" type="application/json">')[1].split('</script>')[0]), source)
+        narrow = compare.compare(packet, dict(scenario, offer_scope={'offer_id': 'a2'}))
+        self.assertEqual(narrow['rows'][0]['values']['price'], 11600)
+        with self.assertRaisesRegex(ValueError, 'conflicts with task.offer_scope'):
+            compare.compare(packet, dict(scenario, offer_scope={'market': 'PL'}))
+        self.assertEqual(source, packet)
+        packet['task']['offer_scope'] = {}
+        self.assertIsNone(compare.compare(packet, scenario)['pick'])
+
+    def test_repeat_after_removal_stays_visible_without_eligibility_or_inherited_cut(self):
+        packet = self.tents
+        original = packet['products'][5]
+        original['brand'] = 'North'
+        action = dict(id='remove', kind='buyer_removal', status='active', buyer_words='Remove F',
+                      rule='remove', product_ids=['F'], fields=[], predecessor=None)
+        cut = compare.apply_choice(packet, action)
+        repeat = dict(original, id='X')
+        fact = next(o for o in packet['observations'] if o['id']=='F-mass_g')
+        finding = dict(version=1, products=[repeat], observations=[dict(fact, product_id='X', id='X-weight')])
+        found = discovery.reconcile_search(cut, [finding])
+        self.assertEqual(found['new_candidates'], [])
+        state = found['packet']
+        for order in (state['products'], list(reversed(state['products']))):
+            result = compare.compare(dict(state, products=order), {'minimize': 'mass_g'})
+            self.assertEqual(result['pick'], 'E')
+            self.assertEqual([e['id'] for e in result['exclusions']], ['F'])
+            row = next(r for r in result['rows'] if r['id']=='X')
+            self.assertEqual(row['possible_duplicate_of'], 'F')
+            self.assertIn('possible_duplicate', row['comparison_pending'])
+            self.assertEqual(row['observation_ids']['mass_g'], ['X-weight'])
+            self.assertIn('X', result['unplotted'])
+        restored = compare.apply_choice(state, dict(action, id='undo', buyer_words='Restore F',
+                                                   status='revoked', predecessor='remove'))
+        self.assertEqual(compare.compare(restored, {'minimize': 'mass_g'})['pick'], 'F')
+        finding['products'][0]['brand'] = 'South'
+        distinct = discovery.reconcile_search(cut, [finding])
+        self.assertEqual(distinct['duplicates'], [])
+        self.assertEqual(compare.compare(distinct['packet'], {'minimize': 'mass_g'})['pick'], 'X')
+
+    def test_origin_expansion_affects_discovery_and_ranking_until_revoked(self):
+        p = self.tents
+        old = p['sources'][0]
+        old['discovery'] = dict(relevant=True, in_scope=True, pages=['old'], inspected_pages=['old'])
+        p['sources'].append(dict(old, id='extra', location='supplied:extra',
+                                 discovery=dict(old['discovery'], pages=['new'], inspected_pages=['new'])))
+        p['task']['restrictions']['origin_source_ids'] = ['fixture']
+        for product in p['products']:
+            product['origin_source_ids'] = ['extra' if product['id']=='F' else 'fixture']
+        cut = dict(id='remove', kind='buyer_removal', status='active', buyer_words='Remove C',
+                   rule='remove', product_ids=['C'], fields=[], predecessor=None)
+        p['decisions'] = [cut]
+        grant = dict(id='expand', kind='scope', status='active', buyer_words='Also use extra',
+                     rule={'add_origin_source_ids':['extra']}, fields=['origin_source_ids'],
+                     product_ids=[], predecessor=None)
+        undo = dict(grant, id='undo', status='revoked', predecessor='expand', buyer_words='Undo extra')
+        current = p
+        for decision, expected, count, new in [(None,'E',1,[]), (grant,'F',2,['F']), (undo,'E',1,[])]:
+            r = discovery.reconcile_search(current, [dict(version=1, decisions=[decision])] if decision else [])
+            current = r['packet']
+            self.assertEqual(r['coverage']['known_pages'], count)
+            self.assertEqual([item['id'] for item in r['new_candidates']], new)
+            chosen = compare.compare(current, {'minimize':'mass_g'})
+            self.assertEqual(chosen['pick'], expected)
+            self.assertNotIn('C', chosen['ranking'])
+            for field in ('products', 'sources', 'observations', 'task'):
+                self.assertEqual(current[field], p[field])
+        self.assertEqual(current['decisions'], [cut, grant, undo])

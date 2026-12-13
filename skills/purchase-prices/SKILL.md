@@ -105,3 +105,7 @@ current same-quote prices are checked for disputes. An out-of-stock snapshot
 with a different price can therefore block the in-stock snapshot of that same
 dated quote. Numeric prices and inquiries share these filters and dispute rules;
 all rejected evidence remains in provenance.
+
+Save approved filters in `task.offer_scope` for the table and comparison.
+`select_prices` accepts extra filters and rejects conflicts with that scope.
+An empty object or a description in prose cannot authorize a comparison.

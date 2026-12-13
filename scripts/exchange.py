@@ -7,6 +7,9 @@ import os
 import tempfile
 from pathlib import Path
 
+# Multipliers to a common base, shared by specs, the table and comparison.
+UNITS = {'kg': ('mass', 1000), 'g': ('mass', 1), 'mm': ('length', 1),
+         'cm': ('length', 10), 'm': ('length', 1000)}
 COLLECTIONS = ('products', 'sources', 'attempts', 'observations', 'decisions')
 STATUSES = {'unchecked', 'inaccessible', 'no_result', 'conflicting', 'verified'}
 
@@ -102,7 +105,80 @@ def as_packet(value):
     errors = validate(packet)
     if errors:
         raise ValueError('; '.join(errors))
+    _check_active_table_identity(packet)
     return packet
+
+
+def _table_scope(packet, ids):
+    products = {p['id']: p for p in packet.get('products', [])}
+    task = packet.get('task', {})
+    return {'project_id': task.get('view', {}).get('project_id'),
+            'products': [[i, products[i]['name'], products[i]['variant'],
+                          products[i].get('brand'), products[i].get('sku'),
+                          products[i].get('market') if products[i].get('market') is not None
+                          else task.get('market')] for i in ids]}
+
+
+def _check_active_table_identity(packet):
+    """Keep live scoped choices bound to their exact portable identity."""
+    rows = packet.get('decisions', [])
+    superseded = {d.get('predecessor') for d in rows}
+    for row in rows:
+        if row.get('status') != 'active' or row['id'] in superseded or 'table_scope' not in row:
+            continue
+        try:
+            matches = _json_equal(row['table_scope'], _table_scope(packet, row['product_ids']))
+        except KeyError:
+            matches = False
+        if not matches:
+            raise ValueError('active table decision identity changed; revoke first or use a new product ID')
+
+
+def read_table_choice(current, handoff):
+    """Return one scoped buyer choice for review; never merge or grant permission."""
+    packet = as_packet(current)
+    if not isinstance(handoff, dict) or set(handoff) != {'version', 'decisions'}:
+        raise ValueError('table handoff requires only version and decisions')
+    errors = validate(handoff)
+    if errors:
+        raise ValueError('; '.join(errors))
+    if type(handoff['version']) is not int or len(handoff['decisions']) != 1:
+        raise ValueError('table handoff requires version 1 and one decision')
+    row = handoff['decisions'][0]
+    keys = {'id', 'kind', 'buyer_words', 'product_ids', 'fields', 'rule',
+            'status', 'predecessor', 'table_scope'}
+    if set(row) != keys or not row['id'].strip():
+        raise ValueError('invalid table decision fields or id')
+    rules = {'selection': 'table-selection', 'buyer_removal': 'table-removal'}
+    if row['kind'] not in rules or row['rule'] != rules[row['kind']] or row['fields'] != []:
+        raise ValueError('invalid table choice kind, rule or fields')
+    ids = row['product_ids']
+    products = {p['id']: p for p in packet.get('products', [])}
+    if not ids or len(set(ids)) != len(ids) or any(i not in products for i in ids):
+        raise ValueError('table choice requires unique known product ids')
+    scope = row['table_scope']
+    expected = _table_scope(packet, ids)
+    if not _json_equal(scope, expected):
+        raise ValueError('table choice project or exact product identity changed')
+    rows = packet.get('decisions', [])
+    existing = next((d for d in rows if d['id'] == row['id']), None)
+    if existing is not None:
+        if not _json_equal(existing, row):
+            raise ValueError('table decision id reused with changed payload')
+        return copy.deepcopy(row)
+    parent_id = row['predecessor']
+    if row['status'] == 'active':
+        if parent_id is not None:
+            raise ValueError('active table choice cannot replace a predecessor')
+    else:
+        parent = next((d for d in rows if d['id'] == parent_id), None)
+        if (parent is None or parent['status'] != 'active'
+                or any(d.get('predecessor') == parent_id for d in rows)
+                or 'table_scope' not in parent
+                or any(not _json_equal(row[k], parent.get(k))
+                       for k in ('kind', 'product_ids', 'fields', 'rule', 'table_scope'))):
+            raise ValueError('revocation requires an unsuperseded exact table choice')
+    return copy.deepcopy(row)
 
 
 def _check_links(rows, field, label):
@@ -213,36 +289,26 @@ def _validate_state(state, patch):
             raise ValueError('unknown observation source')
     for collection in ('observations', 'sources', 'attempts'):
         _check_links(state[collection], 'corrects', collection + ' correction')
-    _check_links(state['decisions'], 'predecessor', 'decision predecessor')
     changed_since_base = {h['product_id'] for h in state.get('product_history', [])
                           if h['revision'] > patch['base_revision']
                           and any(k in h['after'] and not _json_equal(h['before'].get(k), h['after'][k]) for k in ('name', 'variant'))}
     if (any(o.get('product_id') in changed_since_base for o in patch.get('observations', []))
             or any(changed_since_base.intersection(d.get('product_ids', [])) for d in patch.get('decisions', []))):
         raise ValueError('stale dependent patch after product identity change')
+    _check_active_table_identity(state)
     observations = {row['id']: row for row in state['observations']}
     for row in state['observations']:
         if 'corrects' in row:
             parent = observations[row['corrects']]
             if any(not _json_equal(row[k], parent[k]) for k in ('product_id', 'field')):
                 raise ValueError('correction changes observation identity or field')
-    decisions = {row['id']: row for row in state['decisions']}
-    used_parents = set()
     for row in state['decisions']:
         if any(identifier not in ids['products'] for identifier in row['product_ids']):
             raise ValueError('unknown decision product')
-        if row['predecessor'] is not None and (row['predecessor'] not in ids['decisions'] or row['predecessor'] == row['id']):
-            raise ValueError('invalid decision predecessor')
-        predecessor = row['predecessor']
-        if row['status'] == 'revoked' and predecessor is None:
-            raise ValueError('revocation requires a live predecessor')
-        if predecessor is not None:
-            parent = decisions[predecessor]
-            if predecessor in used_parents or parent['status'] != 'active':
-                raise ValueError('predecessor is revoked or already superseded')
-            used_parents.add(predecessor)
-            if row['status'] == 'revoked' and any(not _json_equal(row[k], parent[k]) for k in ('kind', 'product_ids', 'fields', 'rule')):
-                raise ValueError('revocation must retain the exact decision scope')
+    if state.get('task', {}).get('restrictions', {}).get('origin_source_ids') is None:
+        _decision_predecessors(state['decisions'])
+    else:
+        declared_origin_sources(state)
 
 def read_project(value):
     """Validate a materialized project and preserve its write revision/receipts."""
@@ -320,6 +386,59 @@ def _identity_allows_exact(row):
             and not row.get('related_version'))
 
 
+def possible_duplicates(products, preferred_ids=(), in_scope_ids=()):
+    """Return review pairs, never equivalence or inherited buyer decisions.
+
+    Equal normalized names or brand/SKU and compatible identity fields are only a lead.
+    Missing/unconfirmed identity cannot resolve it; known conflicts keep rows apart.
+    Buyer removals and source scope take precedence; verified identity anchors unsure rows.
+    Equally unconfirmed rows retain their established order.
+    """
+    def normalized(value):
+        return ' '.join(value.split()).casefold() if isinstance(value, str) else ''
+
+    def known(value):
+        value = normalized(value)
+        return '' if value in ('unknown', 'unconfirmed') else value
+
+    preferred_ids, in_scope_ids = set(preferred_ids), set(in_scope_ids)
+    def priority(product):
+        confirmed = (exact_evidence(product, {}) and
+                     (product.get('identity_confirmed') is True or
+                      product.get('identity') == 'confirmed' or product.get('exact_variant') is True))
+        unsure = not _identity_allows_exact(product)
+        return (product['id'] not in preferred_ids, bool(in_scope_ids) and product['id'] not in in_scope_ids,
+                -int(confirmed), int(unsure), product['id'] if confirmed else '')
+    by_name, by_sku, pairs = {}, {}, []
+    for position, product in enumerate(sorted(products, key=priority)):
+        name = known(product.get('name'))
+        sku_key = (known(product.get('brand')), known(product.get('sku')))
+        sku_known = all(sku_key)
+        candidates = dict(by_name.get(name, []) if name else [])
+        if sku_known:
+            candidates.update(by_sku.get(sku_key, []))
+        if candidates:
+            for _, previous in sorted(candidates.items()):
+                if any(known(product.get(field)) and known(previous.get(field))
+                       and known(product.get(field)) != known(previous.get(field))
+                       for field in ('variant', 'brand', 'sku', 'market')):
+                    continue
+                matched = any(known(product.get(field)) and
+                              known(product.get(field)) == known(previous.get(field))
+                              for field in ('variant', 'sku'))
+                unidentified = all(not known(row.get(field)) for row in (product, previous)
+                                   for field in ('variant', 'sku'))
+                if not matched and not unidentified:
+                    continue
+                pairs.append(dict(product_id=product['id'], same_as=previous['id']))
+                break
+        if name:
+            by_name.setdefault(name, []).append((position, product))
+        if sku_known:
+            by_sku.setdefault(sku_key, []).append((position, product))
+    return pairs
+
+
 def exact_evidence(product, observation):
     """Optional identity metadata may corroborate, but cannot contradict exactness."""
     variant = product.get('variant')
@@ -383,11 +502,59 @@ def same_source_location(source, predecessor):
             and _identity_allows_exact(source) and _identity_allows_exact(predecessor))
 
 
-def allowed_origin_sources(packet):
+def _decision_predecessors(rows):
+    """Validate decision chains and return IDs that no longer grant authority."""
+    _check_links(rows, 'predecessor', 'decision predecessor')
+    decisions = {row['id']: row for row in rows}
+    used = set()
+    for row in rows:
+        parent_id = row['predecessor']
+        if row['status'] == 'revoked' and parent_id is None:
+            raise ValueError('revocation requires a live predecessor')
+        if parent_id is not None:
+            parent = decisions[parent_id]
+            if parent_id in used or parent['status'] != 'active':
+                raise ValueError('predecessor is revoked or already superseded')
+            used.add(parent_id)
+            if row['status'] == 'revoked' and any(not _json_equal(row[k], parent[k]) for k in ('kind', 'product_ids', 'fields', 'rule')):
+                raise ValueError('revocation must retain the exact decision scope')
+    return used
+
+
+def declared_origin_sources(packet):
+    """Declared restriction plus explicit live buyer grants, before corrections."""
     allowed = packet.get('task', {}).get('restrictions', {}).get('origin_source_ids')
     if allowed is None: return None
-    if not isinstance(allowed, list) or not all(isinstance(s, str) for s in allowed):
+    if not isinstance(allowed, list) or not all(isinstance(s, str) and s.strip() for s in allowed):
         raise ValueError('origin_source_ids restriction must list source IDs')
+    rows = packet.get('decisions', [])
+    errors = validate({'version': 1, 'decisions': rows})
+    if errors:
+        raise ValueError('; '.join(errors))
+    used = _decision_predecessors(rows)
+    result = set(allowed)
+    retained = {s['id'] for s in packet.get('sources', [])}
+    for row in rows:
+        parent_id = row['predecessor']
+        rule = row['rule']
+        addition = isinstance(rule, dict) and 'add_origin_source_ids' in rule
+        if addition or 'origin_source_ids' in row['fields']:
+            ids = rule.get('add_origin_source_ids') if isinstance(rule, dict) else None
+            if (row['kind'] != 'scope' or row['product_ids'] != []
+                    or row['fields'] != ['origin_source_ids']
+                    or not isinstance(rule, dict) or set(rule) != {'add_origin_source_ids'}
+                    or not isinstance(ids, list) or not ids
+                    or any(not isinstance(x, str) or not x.strip() or x not in retained for x in ids)
+                    or row['status'] == 'active' and parent_id is not None):
+                raise ValueError('source expansion requires an explicit initial scope grant of retained source IDs')
+            if row['status'] == 'active' and row['id'] not in used:
+                result.update(ids)
+    return result
+
+
+def allowed_origin_sources(packet):
+    allowed = declared_origin_sources(packet)
+    if allowed is None: return None
     sources = {s['id']: s for s in packet.get('sources', [])}
     retained = set(sources)
     allowed = set(allowed) & retained

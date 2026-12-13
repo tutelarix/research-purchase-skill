@@ -1,3 +1,5 @@
+import copy
+import json
 import importlib.util
 import sys
 import unittest
@@ -20,6 +22,26 @@ def packet():
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_decisive_price_respects_saved_scope_and_offer_requirements(self):
+        p = json.loads((ROOT / 'tests/fixtures/offers.json').read_text())
+        p['task']['discovery'] = {'decisive_fields': ['price']}
+        p['task']['offer_scope'] = {'market': 'UA'}
+        p['products'] = p['products'][:1]
+        p['products'][0].update(identity_confirmed=True, origin_source_ids=['s4'])
+        p['sources'] = [s for s in p['sources'] if s['id'] in ('s1', 's4')]
+        next(s for s in p['sources'] if s['id'] == 's4')['discovery'] = dict(relevant=True, in_scope=True, pages=['p1'],
+            inspected_pages=['p1'], listings={'item': 'A'}, listing_count=1)
+        foreign = next(o for o in p['observations'] if o['id'] == 'o4')
+        valid = copy.deepcopy(next(o for o in p['observations'] if o['id'] == 'o1'))
+        p['observations'] = [foreign]
+        self.assertEqual(module.reconcile_search(p, [])['priority_checks'],
+                         [dict(product_id='A', fields=['price'])])
+        p['observations'].append(valid)
+        self.assertEqual(module.reconcile_search(p, [])['priority_checks'], [])
+        p['task']['restrictions']['sellers'] = []
+        self.assertEqual(module.reconcile_search(p, [])['priority_checks'],
+                         [dict(product_id='A', fields=['price'])])
+
     def test_coverage_stop_and_unknown_denominator(self):
         p = packet()
         p['task'] = dict(outcome='expand', restrictions={}, effort={'buyer_stop':True}, authorized_exclusions=[])
@@ -301,3 +323,155 @@ class OfferFieldFollowUpTests(unittest.TestCase):
         self.assertEqual(result['follow_up'][0]['observation_ids'],['one','two'])
         p['observations'][1]['date']='tomorrow'
         self.assertEqual(module.reconcile_search(p,[])['follow_up'],[])
+
+
+class PossibleDuplicateIdentityTests(unittest.TestCase):
+    def test_reintroduced_removed_model_keeps_stable_ids_and_raw_packet(self):
+        import copy
+        p=packet()
+        p['products'][0].update(id='z',name=' Example  Model ',identity_confirmed=True)
+        p['decisions']=[dict(id='remove',kind='buyer_removal',buyer_words='Remove z',product_ids=['z'],fields=[],rule='remove',status='active',predecessor=None)]
+        new=dict(id='a',name='example model',variant=' eu ',identity_confirmed=True)
+        original=copy.deepcopy(p)
+        result=module.reconcile_search(p,[dict(version=1,products=[new])])
+        self.assertEqual(result['duplicates'],[dict(product_id='a',same_as='z')])
+        self.assertEqual(result['new_candidates'],[])
+        self.assertEqual([x['product_id'] for x in result['exclusions']],['z'])
+        self.assertTrue(any(x.get('same_as')=='z' and x['reason']=='possible duplicate identity' for x in result['follow_up']))
+        self.assertEqual(result['packet']['products'],original['products']+[new])
+        self.assertEqual(p,original)
+
+    def test_conflicting_known_fields_and_unconfirmed_identity(self):
+        from exchange import possible_duplicates
+        base=dict(id='z',name=' Model ',variant=' EU ',brand=' Maker ',sku=' SKU 1 ',market=' UA ')
+        same=dict(base,id='a',name='model',variant='eu',brand='maker',sku='sku 1',market='ua',identity_confirmed=False)
+        self.assertEqual(possible_duplicates([base,same]),[dict(product_id='a',same_as='z')])
+        for field in ('variant','brand','sku','market'):
+            self.assertEqual(possible_duplicates([base,dict(same,**{field:'different'})]),[],field)
+        self.assertEqual(possible_duplicates([dict(base,brand=None),dict(same,identity='unconfirmed')]),[dict(product_id='a',same_as='z')])
+
+    def test_unknown_old_variant_does_not_block_identified_new_model(self):
+        from exchange import possible_duplicates
+        old=dict(id='z',name='Model',variant='unknown')
+        new=dict(id='a',name='model',variant='EU',identity_confirmed=True)
+        self.assertEqual(possible_duplicates([old,new]),[])
+        self.assertEqual(possible_duplicates([old,dict(new,variant='unconfirmed')]),[dict(product_id='a',same_as='z')])
+        same_sku = [dict(old, sku='same'), dict(new, sku=' SAME ')]
+        for products in (same_sku, list(reversed(same_sku))):
+            self.assertEqual(possible_duplicates(products), [dict(product_id='z', same_as='a')])
+        self.assertEqual(possible_duplicates([dict(old,name=' '),dict(new,name=' ')]),[])
+
+    def test_matching_brand_sku_across_seller_titles(self):
+        from exchange import possible_duplicates
+        first=dict(id='z',name='Manufacturer Model',variant='EU',brand='Maker',sku='123',market='UA')
+        second=dict(first,id='a',name='Seller promotional title',brand=' MAKER ',sku=' 123 ')
+        self.assertEqual(possible_duplicates([first,second]),[dict(product_id='a',same_as='z')])
+        for field in ('brand','sku','variant','market'):
+            self.assertEqual(possible_duplicates([first,dict(second,**{field:'other'})]),[],field)
+        self.assertEqual(possible_duplicates([first,dict(second,brand=None)]),[])
+
+
+class CatalogueCheckTests(unittest.TestCase):
+    def test_manifest_identity_counts_and_brand_gaps(self):
+        products = {pid: dict(id=pid, name=pid, variant='EU', identity_confirmed=True,
+                             origin_source_ids=['s'], brand=brand)
+                    for pid, brand in [('a', 'A'), ('b', 'B'), ('x', 'X'), ('d', 'D')]}
+        s = source('s', ['page'], ['page'])
+        s['discovery'].update(listings={'A': 'a', 'B': 'b', 'C': 'c', 'repeat A': 'a',
+                                        'excluded': 'x', 'unknown': None, 'suspect': 'd'},
+                              listing_count=8, brands=['A', 'B', 'C'])
+        result = module.catalogue_check([s], products, {'x'}, {'d'}, ['A', 'B', 'C'])
+        self.assertEqual(result['unique_models'], 2)
+        self.assertEqual(result['counts'], dict(included=2, repeated=1, excluded=1, open=3, mapped_listings=7))
+        rows = {row['listing_id']: row for row in result['listings']}
+        self.assertEqual(rows['repeat A']['status'], 'repeated')
+        self.assertEqual(rows['C']['product_id'], 'c')
+        reasons = {row['reason'] for row in result['gaps']}
+        self.assertTrue({'listing count mismatch', 'product row missing', 'listing identity unknown',
+                         'possible duplicate identity', 'planned brand without resolved product',
+                         'source brand without resolved product'} <= reasons)
+
+    def test_pages_only_and_borrowed_uninspected_evidence(self):
+        p = dict(id='a', variant='EU', identity_confirmed=True, origin_source_ids=['other'], brand='A')
+        s = source('s', ['page'], ['page'])
+        r = module.catalogue_check([s], {'a': p}, set(), set(), [])
+        self.assertEqual(r['unique_models'], 0)
+        self.assertEqual({g['reason'] for g in r['gaps']},
+                         {'listing manifest unknown', 'listing denominator unknown'})
+        s['discovery'].update(listings={'a': 'a'}, listing_count=1)
+        r = module.catalogue_check([s], {'a': p}, set(), set(), [])
+        self.assertEqual(r['listings'][0]['status'], 'open')
+        self.assertEqual(r['gaps'][0]['reason'], 'listing origin unconfirmed')
+        p['origin_source_ids'] = ['s']
+        s['discovery']['inspected_pages'] = []
+        r = module.catalogue_check([s], {'a': p}, set(), set(), [])
+        self.assertEqual(r['gaps'][0]['reason'], 'source not inspected')
+
+    def test_corrected_source_preserves_authorized_origin(self):
+        s = source('corrected', ['page'], ['page'])
+        s['_origin_ids'] = {'old', 'corrected'}
+        s['discovery'].update(listings={'a': 'a'}, listing_count=1)
+        p = dict(id='a', variant='EU', identity_confirmed=True, origin_source_ids=['old'])
+        r = module.catalogue_check([s], {'a': p}, set(), set(), [])
+        self.assertEqual(r['unique_models'], 1)
+        self.assertNotIn('_origin_ids', r['sources'][0])
+
+class DiscoveryAccountingTests(unittest.TestCase):
+    def test_full_pages_missing_card_unavailable_source_and_decisive_fact(self):
+        p = packet()
+        p['task'] = dict(outcome='find tents', effort='supplied', authorized_exclusions=[],
+                         restrictions={'origin_source_ids':['s','blocked','optional']},
+                         discovery=dict(source_ids=['s','blocked'], brands=['North','South'],
+                                        decisive_fields=['mass','price']))
+        p['sources'][0].update(text='A, B, C. Three listings. A costs 90.')
+        p['sources'][0]['discovery'].update(inspected_pages=['p1','p2'], listing_count=3,
+                                            listings={'A':'a', 'B':'b', 'C':'c'})
+        p['products'] = [dict(id=pid, name=pid, variant='EU', brand='North',
+                              identity_confirmed=True, origin_source_ids=['s']) for pid in ('b','a')]
+        p['observations'] = [dict(id='price-a', product_id='a', field='price', value=90,
+                                  status='verified', source_id='s', date='today')]
+        p['attempts'] = [dict(id='try', scope='catalogue', source_id='blocked',
+                              outcome='inaccessible', date='today')]
+        r = module.reconcile_search(p, [])
+        self.assertEqual(r['coverage']['fraction'], 1)
+        self.assertEqual(r['catalogue']['unique_models'], 2)
+        self.assertEqual(r['catalogue']['counts']['open'], 1)
+        self.assertTrue(any(g.get('listing_id')=='C' for g in r['catalogue']['gaps']))
+        self.assertTrue(any(g.get('brand')=='South' for g in r['catalogue']['gaps']))
+        self.assertEqual([g['source_id'] for g in r['unexplored']], ['blocked'])
+        self.assertEqual(r['unexplored'][0]['attempt_id'], 'try')
+        self.assertEqual(r['priority_checks'], [dict(product_id='a',fields=['mass']),
+                                                dict(product_id='b',fields=['mass','price'])])
+        extra = dict(p['products'][0], id='c', name='c', brand='South')
+        retry = source('blocked', ['p3'], ['p3'])
+        retry['discovery'].update(listing_count=0, listings={})
+        updated = module.reconcile_search(p, [dict(version=1, products=[extra], sources=[retry])])
+        self.assertEqual(updated['catalogue']['gaps'], [])
+        self.assertEqual(updated['unexplored'], [])
+        self.assertEqual(updated['packet']['attempts'], p['attempts'])
+        self.assertEqual(updated['catalogue']['unique_models'], 3)
+
+    def test_permission_alone_is_not_a_plan_and_off_page_cannot_confirm_listing(self):
+        p = packet()
+        p['task'] = dict(outcome='expand', effort={}, authorized_exclusions=[],
+                         restrictions={'origin_source_ids':['s','extra','optional']})
+        p['products'][0].update(identity_confirmed=True, origin_source_ids=['s'])
+        p['attempts'] = [dict(id='try', scope='extra', outcome='inaccessible', date='today')]
+        p['sources'][0]['discovery'].update(inspected_pages=['elsewhere'], listings={'A':'a'}, listing_count=1)
+        r = module.reconcile_search(p, [])
+        self.assertEqual(r['catalogue']['counts']['open'], 1)
+        self.assertEqual([g['source_id'] for g in r['unexplored'] if 'page' not in g], ['extra'])
+
+    def test_outside_seller_cannot_suppress_the_first_authorized_listing(self):
+        p = packet()
+        p['task'] = dict(outcome='expand', effort={}, authorized_exclusions=[],
+                         restrictions={'origin_source_ids':['s']})
+        p['sources'].append(source('other', ['p0'], ['p0']))
+        p['sources'][0]['discovery'].update(listings={'S-EU':'b'}, listing_count=1)
+        p['products'][0].update(identity_confirmed=True, origin_source_ids=['other'])
+        permitted = dict(p['products'][0], id='b', origin_source_ids=['s'])
+        result = module.reconcile_search(p, [dict(version=1, products=[permitted])])
+        self.assertEqual(result['new_candidates'], [permitted])
+        self.assertEqual(result['catalogue']['counts']['included'], 1)
+        self.assertEqual(result['catalogue']['unique_models'], 1)
+        self.assertEqual(len(result['packet']['products']), 2)

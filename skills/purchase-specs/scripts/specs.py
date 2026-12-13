@@ -1,10 +1,6 @@
 """Resolve one product field without converting uncertainty into a value."""
 from decimal import Decimal, InvalidOperation
-from exchange import current_observations
-
-# Deliberately small conversion registry; unknown dimensions remain unresolved.
-UNITS = {'g': ('mass', Decimal(1)), 'kg': ('mass', Decimal(1000)),
-         'mm': ('length', Decimal(1)), 'cm': ('length', Decimal(10)), 'm': ('length', Decimal(1000))}
+from exchange import UNITS, current_observations
 
 def _known_load(value):
     return type(value) in (int, float, Decimal) and Decimal(str(value)).is_finite()

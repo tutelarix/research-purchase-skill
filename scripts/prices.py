@@ -54,18 +54,43 @@ def contradictory_quantity(row):
     return any(count!=quote_quantity(row) for count in explicit)
 
 
-def select_prices(packet: dict, scope=None, *, requirements=None, price_field='price') -> dict:
+def effective_offer_scope(task, scope=None):
+    """Intersect explicit saved authorization with caller filters; never infer prose."""
+    def normalize(value):
+        value = {} if value is None else value
+        if not isinstance(value, dict):
+            raise ValueError('unsupported offer scope filter')
+        value = dict(value)
+        if 'unit' in value:
+            if 'currency' in value and value['unit'] != value['currency']:
+                raise ValueError('contradictory unit and currency')
+            value['currency'] = value.pop('unit')
+        supported = {'quantity', 'market', 'currency', 'condition', 'availability',
+                     'seller', 'date', 'terms', 'offer_id', 'source_id', 'variant'}
+        if set(value) - supported:
+            raise ValueError('unsupported offer scope filter')
+        for key, item in value.items():
+            if key == 'quantity':
+                if not numeric_load(item) or item <= 0:
+                    raise ValueError('scope quantity must be a finite positive number')
+            elif not isinstance(item, str) or not item.strip():
+                raise ValueError('offer scope requires nonblank ' + key)
+        return value
+    if not isinstance(task, dict):
+        raise ValueError('task must be an object')
+    if 'offer_scope' in task and not isinstance(task['offer_scope'], dict):
+        raise ValueError('task.offer_scope must be an object')
+    saved = normalize(task.get('offer_scope', {}))
+    caller = normalize(scope)
+    if any(key in saved and saved[key] != value for key, value in caller.items()):
+        raise ValueError('caller offer scope conflicts with task.offer_scope')
+    return dict(saved, **caller)
+
+
+def select_prices(packet: dict, scope=None, *, requirements=None, price_field='price', selected_observation_ids=None) -> dict:
     if not isinstance(packet, dict) or packet.get('version') != 1:
         raise ValueError('version 1 packet required')
-    scope = {} if scope is None else scope
-    if not isinstance(scope,dict):raise ValueError('unsupported offer scope filter')
-    scope=dict(scope)
-    if 'unit' in scope:
-        if 'currency' in scope and scope['unit']!=scope['currency']:raise ValueError('contradictory unit and currency')
-        scope['currency']=scope.pop('unit')
-    supported={'quantity','market','currency','condition','availability','seller','date','terms','offer_id','source_id','variant'}
-    if not isinstance(scope,dict) or set(scope)-supported:
-        raise ValueError('unsupported offer scope filter')
+    scope = effective_offer_scope(packet.get('task', {}), scope)
     requirements = {} if requirements is None else requirements
     if not isinstance(requirements, dict):raise ValueError('price requirements must be an object')
     requirements=dict(requirements)
@@ -170,6 +195,8 @@ def select_prices(packet: dict, scope=None, *, requirements=None, price_field='p
         selected=[]
         for offer in offers:
             row=index[offer['id']]
+            if selected_observation_ids is not None and row['id'] not in selected_observation_ids.get(row['product_id'], []):
+                continue
             reason=matches(row)
             if reason:rejected.append(dict(offer,reason=reason))
             elif offer['value']=='price-on-request':
@@ -213,6 +240,51 @@ def main():
         if not packet['products']:
             parser.error('unknown product ID')
     print(json.dumps(select_prices(packet), ensure_ascii=False, indent=2, allow_nan=False))
+
+def supplied_price_rows(packet, rows):
+    """Apply saved buyer boundaries to supplied measurements, without inventing offers."""
+    task = packet.get('task', {})
+    scope = effective_offer_scope(task)
+    restrictions = task.get('restrictions', {})
+    price_keys = {'currency', 'condition', 'date', 'terms', 'quantity', 'sellers', 'availability', 'allowed_sites'}
+    if not task.get('market') and not scope and not price_keys.intersection(restrictions):
+        return list(rows)
+    sources = ({s['id']: s for s in packet.get('sources', [])}
+               if 'allowed_sites' in restrictions else {})
+    result = []
+    for row in rows:
+        currency = row.get('currency', row.get('unit'))
+        attrs = dict(row, currency=currency, quantity=quote_quantity(row))
+        if row.get('current') is False or row.get('unit', currency) != currency:
+            continue
+        if task.get('market') and row.get('market') != task['market']:
+            continue
+        if any(attrs.get(k) != v for k, v in scope.items()):
+            continue
+        if any(attrs.get(k) != restrictions[k] for k in ('currency', 'condition', 'date', 'terms') if k in restrictions):
+            continue
+        if not numeric_load(attrs['quantity']) or attrs['quantity'] != restrictions.get('quantity', 1) or contradictory_quantity(row):
+            continue
+        if any(key in restrictions and row.get(attr) not in restrictions[key]
+               for key, attr in (('sellers', 'seller'), ('availability', 'availability'))):
+            continue
+        if 'allowed_sites' in restrictions:
+            try:
+                site = urlparse(sources.get(row.get('source_id'), {}).get('location', '')).hostname
+            except ValueError:
+                continue
+            if site not in restrictions['allowed_sites']:
+                continue
+        if row.get('status') == 'conflicting':
+            result.append(row)
+            continue
+        if not row.get('source_id') or not row.get('date'):
+            continue
+        if type(row.get('value')) not in (int, float) or not math.isfinite(row['value']) or row['value'] < 0:
+            continue
+        result.append(row)
+    return result
+
 
 if __name__ == '__main__':
     main()

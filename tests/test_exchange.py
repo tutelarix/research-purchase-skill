@@ -18,6 +18,68 @@ def transfer(identifier='t1', base=0, **records):
 
 
 class ExchangeTests(unittest.TestCase):
+    def test_duplicate_identity_precedence_in_both_orders(self):
+        from scripts.exchange import possible_duplicates
+        exact = dict(id='exact', name='Model', variant='V', identity_confirmed=True)
+        tentative = dict(exact, id='tentative', identity_confirmed=False)
+        for products in ([tentative, exact], [exact, tentative]):
+            self.assertEqual(possible_duplicates(products),
+                             [dict(product_id='tentative', same_as='exact')])
+            self.assertEqual(possible_duplicates(products, preferred_ids={'tentative'}),
+                             [dict(product_id='exact', same_as='tentative')])
+            self.assertEqual(possible_duplicates(products, in_scope_ids={'tentative'}),
+                             [dict(product_id='exact', same_as='tentative')])
+            self.assertEqual(possible_duplicates([products[0], dict(products[1], variant='other')]), [])
+
+    def test_explicit_source_grant_replay_and_revocation(self):
+        from scripts.exchange import declared_origin_sources, allowed_origin_sources
+        task = dict(outcome='compare', restrictions={'origin_source_ids': ['s1']}, effort='normal', authorized_exclusions=[])
+        sources = [dict(id=x, location='supplied:' + x, text=x, date='today') for x in ('s1', 's2', 's3')]
+        state = merge({}, transfer(task=task, sources=sources, products=packet()['products']))
+        original = copy.deepcopy(state)
+        grant = dict(id='g1', kind='scope', buyer_words='Also use s2', product_ids=[], fields=['origin_source_ids'], rule={'add_origin_source_ids': ['s2']}, status='active', predecessor=None)
+        patch = transfer('grant', 1, decisions=[grant])
+        self.assertEqual(declared_origin_sources(state), {'s1'})
+        state = merge(state, patch)
+        self.assertEqual(declared_origin_sources(state), {'s1', 's2'})
+        self.assertEqual(allowed_origin_sources(state), {'s1', 's2'})
+        self.assertEqual(merge(state, patch), state)
+        other = dict(grant, id='g2', buyer_words='Also use s3', rule={'add_origin_source_ids': ['s3']})
+        state = merge(state, transfer('other', 1, decisions=[other]))
+        revoked = dict(grant, id='r1', buyer_words='Stop using s2', status='revoked', predecessor='g1')
+        state = merge(state, transfer('revoke', 3, decisions=[revoked]))
+        self.assertEqual(declared_origin_sources(state), {'s1', 's3'})
+        for key in ('task', 'products', 'sources'):
+            self.assertEqual(state[key], original[key])
+        self.assertEqual(state['decisions'], [grant, other, revoked])
+        for change in ({'predecessor': 'g1'}, {'predecessor': 'r1'}, {'predecessor': 'missing'}):
+            with self.assertRaises(ValueError):
+                merge(state, transfer('bad', 4, decisions=[dict(grant, id='bad', **change)]))
+
+    def test_source_grant_cannot_infer_or_broaden_scope(self):
+        from scripts.exchange import declared_origin_sources, allowed_origin_sources
+        base = dict(version=1, task={'restrictions': {'origin_source_ids': ['s1']}}, sources=[
+            dict(id='s1', location='supplied:one'), dict(id='s2', location='supplied:two'),
+            dict(id='same', location='supplied:two', corrects='s2'),
+            dict(id='other', location='supplied:other', corrects='s2')])
+        grant = dict(id='g', kind='scope', buyer_words='Also use s2', product_ids=[], fields=['origin_source_ids'], rule={'add_origin_source_ids': ['s2']}, status='active', predecessor=None)
+        for change in ({'buyer_words': ' '}, {'fields': []}, {'fields': ['price']},
+                       {'product_ids': ['a']}, {'kind': 'selection'}, {'rule': {}},
+                       {'rule': {'add_origin_source_ids': []}}, {'rule': {'add_origin_source_ids': 's2'}},
+                       {'rule': {'add_origin_source_ids': ['missing']}},
+                       {'rule': {'add_origin_source_ids': ['s2'], 'other': True}}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                declared_origin_sources(dict(base, decisions=[dict(grant, **change)]))
+        generic = dict(grant, fields=[], rule='Also use s2')
+        self.assertEqual(declared_origin_sources(dict(base, decisions=[generic])), {'s1'})
+        active = dict(base, decisions=[grant])
+        self.assertEqual(declared_origin_sources(active), {'s1', 's2'})
+        self.assertEqual(allowed_origin_sources(active), {'s1', 's2', 'same'})
+        absent = copy.deepcopy(base); absent['task']['restrictions']['origin_source_ids'].append('absent')
+        self.assertIn('absent', declared_origin_sources(absent))
+        self.assertNotIn('absent', allowed_origin_sources(absent))
+        self.assertIsNone(declared_origin_sources(dict(base, task={})))
+
     def test_buyer_list_and_evidence(self):
         self.assertEqual(validate(packet()), [])
         claim = dict(packet(), observations=[{'id': 'o', 'product_id': 'a', 'field': 'weight', 'status': 'verified', 'value': 10}])

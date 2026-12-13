@@ -18,11 +18,13 @@ PACKAGES = {'purchase-prices': {
     'tests/fixtures/offers.json': 'examples/offers.json',
 }}
 PACKAGES['purchase-specs'] = {
+    'scripts/prices.py': 'scripts/prices.py',
     'skills/purchase-specs/SKILL.md': 'SKILL.md',
     'skills/purchase-specs/scripts/specs.py': 'scripts/specs.py',
     'working-rules.md': 'working-rules.md',
     'presentation.md': 'presentation.md',
     'scripts/view.py': 'scripts/view.py',
+    'skills/purchase-reviews/scripts/reviews.py': 'scripts/reviews.py',
     'scripts/assets/table.js': 'scripts/assets/table.js',
     'scripts/assets/table.css': 'scripts/assets/table.css',
     'scripts/exchange.py': 'scripts/exchange.py',
@@ -47,6 +49,7 @@ PACKAGES['purchase-reviews'] = {
 
 
 PACKAGES['purchase-discovery'] = {
+    'scripts/prices.py': 'scripts/prices.py',
     'skills/purchase-discovery/SKILL.md': 'SKILL.md',
     'skills/purchase-discovery/scripts/discovery.py': 'scripts/discovery.py',
     'working-rules.md': 'working-rules.md',
@@ -67,6 +70,7 @@ PACKAGES['purchase-compare'] = {
     'working-rules.md': 'working-rules.md',
     'presentation.md': 'presentation.md',
     'scripts/view.py': 'scripts/view.py',
+    'skills/purchase-reviews/scripts/reviews.py': 'scripts/reviews.py',
     'scripts/assets/table.js': 'scripts/assets/table.js',
     'scripts/assets/table.css': 'scripts/assets/table.css',
     'scripts/exchange.py': 'scripts/exchange.py',
@@ -77,6 +81,7 @@ PACKAGES['purchase-compare'] = {
 
 
 PACKAGES['research-purchase'] = {
+    'scripts/prices.py': 'scripts/prices.py',
     'agents/openai.yaml': 'agents/openai.yaml',
     'SKILL.md': 'SKILL.md',
     'roles/lead.md': 'roles/lead.md',
@@ -86,6 +91,7 @@ PACKAGES['research-purchase'] = {
     'presentation.md': 'presentation.md',
     'scripts/exchange.py': 'scripts/exchange.py',
     'scripts/view.py': 'scripts/view.py',
+    'skills/purchase-reviews/scripts/reviews.py': 'scripts/reviews.py',
     'scripts/assets/table.js': 'scripts/assets/table.js',
     'scripts/assets/table.css': 'scripts/assets/table.css',
 }

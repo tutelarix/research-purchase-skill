@@ -49,7 +49,8 @@ a pending optional observation does not invalidate a resolved value.
 Use a unique stable `project_id` for repeated views of the same project, so new
 products retain manual order, ordered column pins and sorting. Do not reuse it
 for another project. Without it, the exact identity set namespaces storage.
-Only view state is saved in localStorage, never the packet or decisions. Browser
+Only view state and row identities are saved in localStorage, never the packet or decisions.
+Older marks without verifiable row identities are cleared with a warning. Browser
 file storage availability varies; a visible warning reports read/write failure.
 Downloading the packet always recovers evidence; display state is local only.
 
@@ -65,3 +66,35 @@ and stable sorting operate over the full packet. Numeric bars use the currently
 filtered rows and exact displayed values. Mixed units or conditions suppress bars. They indicate
 magnitude, not quality or score. All rows including unplottable gaps remain in the
 table and critical gaps also appear above it. No inferred recommendation or rank.
+
+## Narrowing and handing off a choice
+
+- The recommendation covers the complete agreed comparison. To inspect two or
+  more checked variants side by side, use **Compare selected**. It includes
+  checked rows outside the filter and shows their evidence without rescoring.
+- The header checkbox spans all pages of the filtered list. Clearing the last
+  check exits selected-only mode. Local Hide clears marks on hidden rows.
+  Restore returns all hidden rows and leaves filters in place.
+- Each displayed field has a range or text filter. Bounds are inclusive.
+  Explicitly apply ranges and choose whether to include, exclude or show only
+  unknown values. Conflicts and incompatible measurement contexts stay
+  unresolved for that range. Fully confirmed requires every configured column.
+  With a stable project ID, new variants outside filters have a separate preview.
+- A displayed `review` field becomes two numeric columns. The rating shows a
+  normalized score and count. The adjusted score uses the full review population
+  before filtering. Read source text and version caveats in Details.
+
+**Send choice to agent** previews the exact models. The buyer chooses selection
+or explicit removal and downloads `purchase-choice.json` to share in chat.
+Nothing is sent automatically. A selection leaves other candidates unchanged.
+After the lead records a choice and refreshes the table, use the same control
+to revoke the entire recorded decision. To cancel an unsent file, discard it.
+
+On receipt, use `read_table_choice(current, handoff)` in `scripts/exchange.py`
+before considering an update. Each row binds ID, name, variant, brand, SKU and market. Match the buyer's actual instruction and exact
+scope. Check any mismatch with the buyer. The helper validates a single
+decision against current project and variant identities and returns a copy.
+It does not authenticate a sender or modify a project. Only the authorized
+lead may append that decision through the normal merge. An identical retry
+needs no second write. Never infer a removal from unmarked rows, saved filters,
+a selection, or a full packet download.
