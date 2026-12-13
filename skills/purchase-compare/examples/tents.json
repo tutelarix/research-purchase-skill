@@ -1,0 +1,245 @@
+{
+  "version": 1,
+  "task": {
+    "view": {
+      "project_id": "fictional-tents-4d",
+      "fields": [
+        {
+          "key": "mass_g",
+          "label": "Маса",
+          "unit": "g",
+          "critical": true
+        },
+        {
+          "key": "price",
+          "label": "Ціна",
+          "unit": "UAH"
+        }
+      ],
+      "fictional_demo": true
+    },
+    "outcome": "Compare fictional tents",
+    "restrictions": {
+      "supplied_data_only": true
+    },
+    "effort": {},
+    "authorized_exclusions": []
+  },
+  "products": [
+    {
+      "id": "A",
+      "name": "A Скеля",
+      "variant": "2P",
+      "identity_confirmed": true
+    },
+    {
+      "id": "B",
+      "name": "B Явір",
+      "variant": "2P",
+      "identity_confirmed": true
+    },
+    {
+      "id": "C",
+      "name": "C Обрій",
+      "variant": "2P",
+      "identity_confirmed": true
+    },
+    {
+      "id": "D",
+      "name": "D Хвиля",
+      "variant": "2P",
+      "identity_confirmed": true
+    },
+    {
+      "id": "E",
+      "name": "E Оріон",
+      "variant": "2P",
+      "identity_confirmed": true
+    },
+    {
+      "id": "F",
+      "name": "F Вітер",
+      "variant": "2P",
+      "identity_confirmed": true
+    },
+    {
+      "id": "G",
+      "name": "G Луг",
+      "variant": "2P",
+      "identity_confirmed": true
+    }
+  ],
+  "sources": [
+    {
+      "id": "fixture",
+      "location": "supplied:fictional-tents",
+      "text": "Illustrative fictional tents only; comparable mass in grams, prices UAH. G mass unknown.",
+      "date": "2026-12-12"
+    }
+  ],
+  "observations": [
+    {
+      "id": "A-price",
+      "product_id": "A",
+      "field": "price",
+      "status": "verified",
+      "unit": "UAH",
+      "value": 8000,
+      "source_id": "fixture",
+      "date": "2026-12-12",
+      "identity": "confirmed",
+      "conditions": "comparable fixture"
+    },
+    {
+      "id": "A-mass_g",
+      "product_id": "A",
+      "field": "mass_g",
+      "status": "verified",
+      "unit": "g",
+      "value": 2600,
+      "source_id": "fixture",
+      "date": "2026-12-12",
+      "identity": "confirmed",
+      "conditions": "comparable fixture"
+    },
+    {
+      "id": "B-price",
+      "product_id": "B",
+      "field": "price",
+      "status": "verified",
+      "unit": "UAH",
+      "value": 9500,
+      "source_id": "fixture",
+      "date": "2026-12-12",
+      "identity": "confirmed",
+      "conditions": "comparable fixture"
+    },
+    {
+      "id": "B-mass_g",
+      "product_id": "B",
+      "field": "mass_g",
+      "status": "verified",
+      "unit": "g",
+      "value": 2200,
+      "source_id": "fixture",
+      "date": "2026-12-12",
+      "identity": "confirmed",
+      "conditions": "comparable fixture"
+    },
+    {
+      "id": "C-price",
+      "product_id": "C",
+      "field": "price",
+      "status": "verified",
+      "unit": "UAH",
+      "value": 11000,
+      "source_id": "fixture",
+      "date": "2026-12-12",
+      "identity": "confirmed",
+      "conditions": "comparable fixture"
+    },
+    {
+      "id": "C-mass_g",
+      "product_id": "C",
+      "field": "mass_g",
+      "status": "verified",
+      "unit": "g",
+      "value": 1850,
+      "source_id": "fixture",
+      "date": "2026-12-12",
+      "identity": "confirmed",
+      "conditions": "comparable fixture"
+    },
+    {
+      "id": "D-price",
+      "product_id": "D",
+      "field": "price",
+      "status": "verified",
+      "unit": "UAH",
+      "value": 12500,
+      "source_id": "fixture",
+      "date": "2026-12-12",
+      "identity": "confirmed",
+      "conditions": "comparable fixture"
+    },
+    {
+      "id": "D-mass_g",
+      "product_id": "D",
+      "field": "mass_g",
+      "status": "verified",
+      "unit": "g",
+      "value": 2150,
+      "source_id": "fixture",
+      "date": "2026-12-12",
+      "identity": "confirmed",
+      "conditions": "comparable fixture"
+    },
+    {
+      "id": "E-price",
+      "product_id": "E",
+      "field": "price",
+      "status": "verified",
+      "unit": "UAH",
+      "value": 14000,
+      "source_id": "fixture",
+      "date": "2026-12-12",
+      "identity": "confirmed",
+      "conditions": "comparable fixture"
+    },
+    {
+      "id": "E-mass_g",
+      "product_id": "E",
+      "field": "mass_g",
+      "status": "verified",
+      "unit": "g",
+      "value": 1700,
+      "source_id": "fixture",
+      "date": "2026-12-12",
+      "identity": "confirmed",
+      "conditions": "comparable fixture"
+    },
+    {
+      "id": "F-price",
+      "product_id": "F",
+      "field": "price",
+      "status": "verified",
+      "unit": "UAH",
+      "value": 16000,
+      "source_id": "fixture",
+      "date": "2026-12-12",
+      "identity": "confirmed",
+      "conditions": "comparable fixture"
+    },
+    {
+      "id": "F-mass_g",
+      "product_id": "F",
+      "field": "mass_g",
+      "status": "verified",
+      "unit": "g",
+      "value": 1600,
+      "source_id": "fixture",
+      "date": "2026-12-12",
+      "identity": "confirmed",
+      "conditions": "comparable fixture"
+    },
+    {
+      "id": "G-price",
+      "product_id": "G",
+      "field": "price",
+      "status": "verified",
+      "unit": "UAH",
+      "value": 9000,
+      "source_id": "fixture",
+      "date": "2026-12-12",
+      "identity": "confirmed",
+      "conditions": "comparable fixture"
+    },
+    {
+      "id": "G-mass_g",
+      "product_id": "G",
+      "field": "mass_g",
+      "status": "unchecked",
+      "unit": "g"
+    }
+  ]
+}

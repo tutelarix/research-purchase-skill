@@ -1,0 +1,159 @@
+{
+  "version": 1,
+  "task": {
+    "outcome": "minimum price",
+    "restrictions": {
+      "currency": "UAH",
+      "condition": "new"
+    },
+    "effort": "supplied-data-only",
+    "authorized_exclusions": [],
+    "market": "UA"
+  },
+  "products": [
+    {
+      "id": "A",
+      "name": "Example",
+      "variant": "A"
+    },
+    {
+      "id": "B",
+      "name": "Example",
+      "variant": "B"
+    }
+  ],
+  "sources": [
+    {
+      "id": "s1",
+      "location": "https://shop.example/offer/1",
+      "text": "Example A, price 11000 UAH, new",
+      "date": "2026-12-12"
+    },
+    {
+      "id": "s2",
+      "location": "https://shop.example/offer/2",
+      "text": "Example A, price 11600 UAH, new",
+      "date": "2026-12-12"
+    },
+    {
+      "id": "s3",
+      "location": "https://shop.example/offer/3",
+      "text": "Example other, price 8000 UAH, new",
+      "date": "2026-12-12"
+    },
+    {
+      "id": "s4",
+      "location": "https://shop.example/offer/4",
+      "text": "Example A, price 7000 UAH, new",
+      "date": "2026-12-12"
+    },
+    {
+      "id": "s5",
+      "location": "https://shop.example/offer/5",
+      "text": "Example B, price price-on-request UAH, new",
+      "date": "2026-12-12"
+    }
+  ],
+  "observations": [
+    {
+      "id": "o1",
+      "product_id": "A",
+      "field": "price",
+      "status": "verified",
+      "value": 11000,
+      "offer_id": "a1",
+      "variant": "A",
+      "identity": "confirmed",
+      "market": "UA",
+      "currency": "UAH",
+      "condition": "new",
+      "seller": "Example shop",
+      "kind": "offer",
+      "current": true,
+      "availability": "in-stock",
+      "source_id": "s1",
+      "date": "2026-12-12",
+      "terms": "single unit; no membership"
+    },
+    {
+      "id": "o2",
+      "product_id": "A",
+      "field": "price",
+      "status": "verified",
+      "value": 11600,
+      "offer_id": "a2",
+      "variant": "A",
+      "identity": "confirmed",
+      "market": "UA",
+      "currency": "UAH",
+      "condition": "new",
+      "seller": "Example shop",
+      "kind": "offer",
+      "current": true,
+      "availability": "in-stock",
+      "source_id": "s2",
+      "date": "2026-12-12",
+      "terms": "single unit; no membership"
+    },
+    {
+      "id": "o3",
+      "product_id": "A",
+      "field": "price",
+      "status": "verified",
+      "value": 8000,
+      "offer_id": "a3",
+      "variant": "other",
+      "identity": "confirmed",
+      "market": "UA",
+      "currency": "UAH",
+      "condition": "new",
+      "seller": "Example shop",
+      "kind": "offer",
+      "current": true,
+      "availability": "in-stock",
+      "source_id": "s3",
+      "date": "2026-12-12",
+      "terms": "single unit; no membership"
+    },
+    {
+      "id": "o4",
+      "product_id": "A",
+      "field": "price",
+      "status": "verified",
+      "value": 7000,
+      "offer_id": "a4",
+      "variant": "A",
+      "identity": "confirmed",
+      "market": "PL",
+      "currency": "UAH",
+      "condition": "new",
+      "seller": "Example shop",
+      "kind": "offer",
+      "current": true,
+      "availability": "in-stock",
+      "source_id": "s4",
+      "date": "2026-12-12",
+      "terms": "single unit; no membership"
+    },
+    {
+      "id": "o5",
+      "product_id": "B",
+      "field": "price",
+      "status": "verified",
+      "value": "price-on-request",
+      "offer_id": "b5",
+      "variant": "B",
+      "identity": "confirmed",
+      "market": "UA",
+      "currency": "UAH",
+      "condition": "new",
+      "seller": "Example shop",
+      "kind": "offer",
+      "current": true,
+      "availability": "inquiry",
+      "source_id": "s5",
+      "date": "2026-12-12",
+      "terms": "single unit; no membership"
+    }
+  ]
+}

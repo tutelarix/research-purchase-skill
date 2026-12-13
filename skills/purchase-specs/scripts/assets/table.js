@@ -1,0 +1,1 @@
+../../../../scripts/assets/table.js

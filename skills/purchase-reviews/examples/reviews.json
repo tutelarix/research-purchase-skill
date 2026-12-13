@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "products": [
+    {
+      "id": "A",
+      "name": "Synthetic A",
+      "variant": "example exact version"
+    },
+    {
+      "id": "B",
+      "name": "Synthetic B",
+      "variant": "example exact version"
+    }
+  ],
+  "sources": [
+    {
+      "id": "sA",
+      "location": "supplied:synthetic-A",
+      "text": "Synthetic A: 4.5/5 from 10 owners",
+      "date": "2026-12-12"
+    },
+    {
+      "id": "sB",
+      "location": "supplied:synthetic-B",
+      "text": "Synthetic B: 3.5/5 from 10 owners",
+      "date": "2026-12-12"
+    },
+    {
+      "id": "mirror-source",
+      "location": "supplied:synthetic-mirror",
+      "text": "Syndicated A: 4.5/5 from the same 10 owners",
+      "date": "2026-12-12"
+    }
+  ],
+  "observations": [
+    {
+      "id": "A",
+      "product_id": "A",
+      "field": "review",
+      "subject": "A",
+      "identity": "confirmed",
+      "scope": "exact-version",
+      "status": "verified",
+      "source_id": "sA",
+      "date": "2026-12-12",
+      "population_id": "owners-A",
+      "pair_confirmed": true,
+      "independence": "confirmed",
+      "value": {
+        "rating": 4.5,
+        "count": 10,
+        "scale": {
+          "minimum": 0,
+          "maximum": 5,
+          "rule": "proportional"
+        }
+      }
+    },
+    {
+      "id": "B",
+      "product_id": "B",
+      "field": "review",
+      "subject": "B",
+      "identity": "confirmed",
+      "scope": "exact-version",
+      "status": "verified",
+      "source_id": "sB",
+      "date": "2026-12-12",
+      "population_id": "owners-B",
+      "pair_confirmed": true,
+      "independence": "confirmed",
+      "value": {
+        "rating": 3.5,
+        "count": 10,
+        "scale": {
+          "minimum": 0,
+          "maximum": 5,
+          "rule": "proportional"
+        }
+      }
+    },
+    {
+      "id": "mirror",
+      "product_id": "A",
+      "field": "review",
+      "subject": "A",
+      "identity": "confirmed",
+      "scope": "exact-version",
+      "status": "verified",
+      "source_id": "mirror-source",
+      "date": "2026-12-12",
+      "population_id": "owners-A",
+      "pair_confirmed": true,
+      "independence": "confirmed",
+      "value": {
+        "rating": 4.5,
+        "count": 10,
+        "scale": {
+          "minimum": 0,
+          "maximum": 5,
+          "rule": "proportional"
+        }
+      }
+    }
+  ]
+}
